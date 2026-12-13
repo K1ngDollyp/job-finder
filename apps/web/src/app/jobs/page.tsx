@@ -31,7 +31,10 @@ export default function JobsPage() {
   const [nigeriaOnly, setNigeriaOnly] = useState(false);
   const [salaryOnly, setSalaryOnly] = useState(false);
   const [sort, setSort] = useState("best_fit");
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,14 +54,83 @@ export default function JobsPage() {
       if (res.ok && !cancelled) {
         const data = await res.json();
         setJobs(data.items || []);
+        setNextCursor(data.next_cursor || null);
       }
       if (!cancelled) setLoading(false);
     }
     load();
-    return () => {
+    const loadMore = async () => {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (nigeriaOnly) params.set("nigeria_only", "true");
+    if (salaryOnly) params.set("salary_disclosed_only", "true");
+    params.set("sort", sort);
+    params.set("cursor", nextCursor);
+
+    const res = await fetch(`/api/jobs?${params.toString()}`, { credentials: "include" });
+    if (res.ok) {
+      const data = await res.json();
+      setJobs((prev) => [...prev, ...(data.items || [])]);
+      setNextCursor(data.next_cursor || null);
+    }
+    setLoadingMore(false);
+  };
+
+  const saveSearch = async () => {
+    setSavedMsg(null);
+    const name = q || (nigeriaOnly ? "Nigeria Eligible" : "Custom Search");
+    const res = await fetch("/api/searches", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        name,
+        filters: { q, nigeriaOnly, salaryOnly, sort },
+      }),
+    });
+    if (res.ok) setSavedMsg(`Saved "${name}"`);
+  };
+
+  return () => {
       cancelled = true;
     };
   }, [q, nigeriaOnly, salaryOnly, sort, router]);
+
+  const loadMore = async () => {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (nigeriaOnly) params.set("nigeria_only", "true");
+    if (salaryOnly) params.set("salary_disclosed_only", "true");
+    params.set("sort", sort);
+    params.set("cursor", nextCursor);
+
+    const res = await fetch(`/api/jobs?${params.toString()}`, { credentials: "include" });
+    if (res.ok) {
+      const data = await res.json();
+      setJobs((prev) => [...prev, ...(data.items || [])]);
+      setNextCursor(data.next_cursor || null);
+    }
+    setLoadingMore(false);
+  };
+
+  const saveSearch = async () => {
+    setSavedMsg(null);
+    const name = q || (nigeriaOnly ? "Nigeria Eligible" : "Custom Search");
+    const res = await fetch("/api/searches", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        name,
+        filters: { q, nigeriaOnly, salaryOnly, sort },
+      }),
+    });
+    if (res.ok) setSavedMsg(`Saved "${name}"`);
+  };
 
   return (
     <AppShell>
@@ -100,6 +172,10 @@ export default function JobsPage() {
           <option value="recently_verified">Recently verified</option>
           <option value="company_az">Company A-Z</option>
         </select>
+        <button type="button" onClick={saveSearch} className="btn btn-secondary">
+          Save search
+        </button>
+        {savedMsg && <span style={{ color: "#34d399", fontSize: "0.85rem" }}>{savedMsg}</span>}
       </div>
 
       {loading ? (
@@ -165,6 +241,17 @@ export default function JobsPage() {
               </div>
             </Link>
           ))}
+          {nextCursor && (
+            <button
+              type="button"
+              onClick={loadMore}
+              disabled={loadingMore}
+              className="btn btn-secondary"
+              style={{ alignSelf: "center", marginTop: "0.5rem" }}
+            >
+              {loadingMore ? "Loading..." : "Load more jobs"}
+            </button>
+          )}
         </div>
       )}
     </AppShell>

@@ -309,6 +309,9 @@ async def main() -> None:
             )
 
         if args.source == "all":
+            from worker.seed_companies import seed_companies_if_empty
+
+            await seed_companies_if_empty(db)
             cos = (
                 await db.execute(
                     select(Company).where(

@@ -10,9 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.job import Job, JobEvent, Source
-from app.models.settings import UserCompanyBlock, UserSourcePreference
+from app.models.settings import UserCompanyBlock, UserSettings, UserSourcePreference
 from app.routers.auth import get_current_user, get_current_user_email
 from app.services.liveness import check_url_liveness
+from app.services.scoring import score_fit
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -170,6 +171,33 @@ async def list_jobs(
 
     has_more = len(rows) > limit
     page_rows = rows[:limit]
+    user_settings = (
+        await db.execute(
+            select(UserSettings).where(UserSettings.user_id == current_user.id).limit(1)
+        )
+    ).scalar_one_or_none()
+
+    def _user_fit(job: Job) -> int:
+        if not user_settings:
+            return job.fit_score
+        return score_fit(
+            title=job.title,
+            company_name=job.company_name,
+            description_html=job.description_html,
+            tech_stack=job.tech_stack,
+            salary_usd_annual_est=job.salary_usd_annual_est,
+            nigeria_eligibility=job.nigeria_eligibility,
+            posted_at=job.posted_at,
+            target_titles=user_settings.target_titles,
+            exclude_keywords=user_settings.exclude_keywords,
+            blocked_companies=user_settings.blocked_companies,
+            tech_stack_priority=user_settings.tech_stack_priority,
+            min_salary=user_settings.min_salary,
+            strict_pay=user_settings.strict_pay,
+            require_nigeria_eligible=user_settings.require_nigeria_eligible,
+            weights=user_settings.scoring_weights,
+        ).score
+
     items = [
         JobCardOut(
             id=job.id,
@@ -188,7 +216,7 @@ async def list_jobs(
             seniority=job.seniority,
             tech_stack=job.tech_stack,
             tags=job.tags,
-            fit_score=job.fit_score,
+            fit_score=_user_fit(job),
             scam_score=job.scam_score,
             status=job.status,
             verification_state=job.verification_state,
