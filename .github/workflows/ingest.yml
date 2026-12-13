@@ -1,0 +1,37 @@
+name: Ingest Jobs
+
+on:
+  schedule:
+    - cron: "5 * * * *"
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Source slug or 'all'"
+        required: false
+        default: "all"
+
+concurrency:
+  group: ingest-${{ github.event.inputs.source || 'all' }}
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ./apps/api
+      - name: Run ingestion
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          USER_AGENT: ${{ secrets.USER_AGENT }}
+        run: python -m worker.ingest --source "${{ github.event.inputs.source || 'all' }}"
+      - name: Ping Healthchecks.io
+        if: success() && secrets.HEALTHCHECKS_URL_INGEST != ''
+        run: curl -fsS -m 10 --retry 3 "${{ secrets.HEALTHCHECKS_URL_INGEST }}"

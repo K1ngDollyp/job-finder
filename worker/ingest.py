@@ -1,0 +1,206 @@
+import argparse
+import asyncio
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+# Ensure apps/api is importable when running `python -m worker.ingest`
+API_DIR = Path(__file__).resolve().parent.parent / "apps" / "api"
+if str(API_DIR) not in sys.path:
+    sys.path.insert(0, str(API_DIR))
+
+from sqlalchemy import select  # noqa: E402
+from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
+
+from app.core.database import async_session_factory  # noqa: E402
+from app.models.job import (  # noqa: E402
+    Company,
+    IngestionRun,
+    Job,
+    JobEvent,
+    JobTombstone,
+    Source,
+)
+from app.services.normalizer import (  # noqa: E402
+    compute_content_hash,
+    compute_dedupe_key,
+    normalize_company,
+    normalize_text,
+)
+from app.services.salary import parse_salary  # noqa: E402
+from app.services.sanitizer import sanitize_html  # noqa: E402
+from worker.adapters.arbeitnow import ArbeitnowAdapter  # noqa: E402
+from worker.adapters.base import SourceAdapter  # noqa: E402
+from worker.adapters.hn import HackerNewsAdapter  # noqa: E402
+from worker.adapters.remoteok import RemoteOKAdapter  # noqa: E402
+from worker.adapters.remotive import RemotiveAdapter  # noqa: E402
+from worker.adapters.wwr import WeWorkRemotelyAdapter  # noqa: E402
+
+ADAPTERS: dict[str, SourceAdapter] = {
+    "remoteok": RemoteOKAdapter(),
+    "remotive": RemotiveAdapter(),
+    "weworkremotely": WeWorkRemotelyAdapter(),
+    "arbeitnow": ArbeitnowAdapter(),
+    "hackernews": HackerNewsAdapter(),
+}
+
+
+async def ensure_source(db: AsyncSession, adapter: SourceAdapter) -> Source:
+    result = await db.execute(select(Source).where(Source.slug == adapter.slug))
+    source = result.scalar_one_or_none()
+    if not source:
+        source = Source(
+            slug=adapter.slug,
+            name=adapter.slug.title(),
+            type="api" if adapter.slug != "weworkremotely" else "rss",
+            enabled=True,
+            supports_full_listing=adapter.supports_full_listing,
+        )
+        db.add(source)
+        await db.flush()
+    return source
+
+
+async def get_or_create_company(db: AsyncSession, name: str) -> Company:
+    norm = normalize_company(name) or "unknown"
+    result = await db.execute(select(Company).where(Company.normalized_name == norm))
+    company = result.scalar_one_or_none()
+    if not company:
+        company = Company(name=name[:255], normalized_name=norm[:255])
+        db.add(company)
+        await db.flush()
+    return company
+
+
+async def ingest_source(db: AsyncSession, adapter: SourceAdapter) -> IngestionRun:
+    """Run idempotent ingestion for a single source adapter."""
+    source = await ensure_source(db, adapter)
+    now = datetime.now(UTC)
+    run = IngestionRun(source_id=source.id, started_at=now, status="running")
+    db.add(run)
+    await db.flush()
+
+    try:
+        raw_jobs = await adapter.fetch()
+        run.fetched = len(raw_jobs)
+
+        for raw in raw_jobs:
+            parsed = adapter.parse(raw)
+            if not parsed:
+                continue
+
+            # Check tombstone
+            tomb_res = await db.execute(
+                select(JobTombstone).where(
+                    JobTombstone.source_id == source.id,
+                    JobTombstone.external_id == parsed.external_id,
+                )
+            )
+            if tomb_res.scalar_one_or_none():
+                continue
+
+            clean_html = sanitize_html(parsed.description_html)
+            content_hash = compute_content_hash(
+                parsed.title, parsed.company_name, clean_html, parsed.apply_url
+            )
+            dedupe_key = compute_dedupe_key(
+                parsed.company_name, parsed.title, parsed.location_raw
+            )
+            salary = parse_salary(parsed.salary_text or clean_html[:1000])
+            company = await get_or_create_company(db, parsed.company_name)
+
+            existing_res = await db.execute(
+                select(Job).where(
+                    Job.source_id == source.id,
+                    Job.external_id == parsed.external_id,
+                )
+            )
+            existing = existing_res.scalar_one_or_none()
+
+            if existing:
+                existing.last_seen_at = now
+                existing.missed_runs = 0
+                if existing.status == "expired":
+                    existing.status = "active"
+                    existing.status_reason = None
+                    existing.expired_at = None
+                    db.add(JobEvent(job_id=existing.id, event_type="reactivated", at=now))
+
+                if existing.content_hash != content_hash:
+                    existing.title = parsed.title[:255]
+                    existing.normalized_title = normalize_text(parsed.title)[:255]
+                    existing.description_html = clean_html
+                    existing.apply_url = parsed.apply_url[:1024]
+                    existing.content_hash = content_hash
+                    existing.dedupe_key = dedupe_key
+                    run.updated += 1
+                    db.add(JobEvent(job_id=existing.id, event_type="updated", at=now))
+            else:
+                job = Job(
+                    source_id=source.id,
+                    external_id=parsed.external_id[:255],
+                    canonical_url=parsed.canonical_url[:1024],
+                    apply_url=parsed.apply_url[:1024],
+                    content_hash=content_hash,
+                    dedupe_key=dedupe_key,
+                    title=parsed.title[:255],
+                    normalized_title=normalize_text(parsed.title)[:255],
+                    company_id=company.id,
+                    company_name=parsed.company_name[:255],
+                    description_html=clean_html,
+                    raw_payload=parsed.raw_payload,
+                    location_raw=parsed.location_raw[:255] if parsed.location_raw else None,
+                    remote_type=parsed.remote_type,
+                    employment_type=parsed.employment_type,
+                    tags=parsed.tags,
+                    salary_min=salary.salary_min,
+                    salary_max=salary.salary_max,
+                    salary_currency=salary.currency,
+                    salary_period=salary.period,
+                    salary_usd_annual_est=salary.usd_annual_est,
+                    salary_is_estimated=salary.is_estimated,
+                    posted_at=parsed.posted_at,
+                    first_seen_at=now,
+                    last_seen_at=now,
+                    status="active",
+                )
+                db.add(job)
+                await db.flush()
+                run.new += 1
+                db.add(JobEvent(job_id=job.id, event_type="discovered", at=now))
+
+        run.status = "success"
+        run.finished_at = datetime.now(UTC)
+        source.last_run_at = now
+        source.last_success_at = now
+        source.consecutive_failures = 0
+        source.last_job_count = run.fetched
+        await db.commit()
+    except Exception as exc:
+        run.status = "failed"
+        run.error_detail = str(exc)[:1000]
+        run.finished_at = datetime.now(UTC)
+        source.last_run_at = now
+        source.consecutive_failures += 1
+        await db.commit()
+
+    return run
+
+
+async def main() -> None:
+    parser = argparse.ArgumentParser(description="Run job ingestion for a source.")
+    parser.add_argument("--source", required=True, help="Source slug or 'all'")
+    args = parser.parse_args()
+
+    targets = list(ADAPTERS.values()) if args.source == "all" else [ADAPTERS[args.source]]
+    async with async_session_factory() as db:
+        for adapter in targets:
+            run = await ingest_source(db, adapter)
+            print(
+                f"[{adapter.slug}] status={run.status} fetched={run.fetched} "
+                f"new={run.new} updated={run.updated}"
+            )
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
