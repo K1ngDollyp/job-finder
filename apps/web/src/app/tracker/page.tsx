@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Download } from "lucide-react";
+import { AppShell } from "@/components/AppShell";
 
 interface AppItem {
   id: string;
@@ -46,77 +47,80 @@ export default function TrackerPage() {
     await load();
   };
 
-  if (loading) return <main style={{ padding: "2rem" }}>Loading tracker...</main>;
-
   return (
-    <main style={{ maxWidth: "1200px", margin: "0 auto", padding: "2rem 1rem" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", marginBottom: "1.5rem" }}>
-        <h1>Application Tracker</h1>
-        <div style={{ display: "flex", gap: "1rem" }}>
-          <a href="/api/applications/export" style={{ color: "#34d399", textDecoration: "none" }}>
-            Export CSV
-          </a>
-          <Link href="/jobs" style={{ color: "#60a5fa", textDecoration: "none" }}>
-            Jobs
-          </Link>
-        </div>
-      </header>
+    <AppShell>
+      <div className="page-header">
+        <h1 className="page-title">Application Tracker</h1>
+        <a href="/api/applications/export" className="btn btn-secondary">
+          <Download size={15} /> Export CSV
+        </a>
+      </div>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-          gap: "1rem",
-        }}
-      >
-        {STATUSES.map((col) => (
-          <section
-            key={col}
-            style={{ background: "#1e293b", padding: "0.75rem", borderRadius: "8px", minHeight: "300px" }}
-          >
-            <h2 style={{ fontSize: "0.95rem", textTransform: "uppercase", marginBottom: "0.75rem", color: "#94a3b8" }}>
-              {col} ({apps.filter((a) => a.status === col).length})
-            </h2>
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-              {apps
-                .filter((a) => a.status === col)
-                .map((a) => (
-                  <div
-                    key={a.id}
-                    style={{ background: "#0f172a", padding: "0.65rem", borderRadius: "6px", fontSize: "0.85rem" }}
-                  >
-                    <div style={{ fontWeight: 600 }}>{a.title}</div>
-                    <div style={{ color: "#94a3b8", marginBottom: "0.4rem" }}>{a.company_name}</div>
-                    {a.job_is_closed && (
-                      <span style={{ background: "#7f1d1d", padding: "0.1rem 0.4rem", borderRadius: "4px", fontSize: "0.75rem" }}>
-                        Closed
-                      </span>
-                    )}
-                    <select
-                      value={a.status}
-                      onChange={(e) => updateStatus(a.id, e.target.value)}
+      {loading ? (
+        <p style={{ color: "var(--text-muted)" }}>Loading tracker...</p>
+      ) : (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+            gap: "0.85rem",
+          }}
+        >
+          {STATUSES.map((col) => (
+            <section key={col} className="card" style={{ padding: "0.85rem", minHeight: "320px" }}>
+              <h2
+                style={{
+                  fontSize: "0.8rem",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                  marginBottom: "0.75rem",
+                  color: "var(--text-muted)",
+                }}
+              >
+                {col} ({apps.filter((a) => a.status === col).length})
+              </h2>
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+                {apps
+                  .filter((a) => a.status === col)
+                  .map((a) => (
+                    <div
+                      key={a.id}
                       style={{
-                        marginTop: "0.4rem",
-                        width: "100%",
-                        padding: "0.25rem",
-                        background: "#1e293b",
-                        color: "#f8fafc",
-                        border: "1px solid #334155",
-                        borderRadius: "4px",
+                        background: "var(--bg)",
+                        border: "1px solid var(--border)",
+                        padding: "0.7rem",
+                        borderRadius: "8px",
+                        fontSize: "0.85rem",
                       }}
                     >
-                      {STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ))}
-            </div>
-          </section>
-        ))}
-      </div>
-    </main>
+                      <div style={{ fontWeight: 600 }}>{a.title}</div>
+                      <div style={{ color: "var(--text-muted)", marginBottom: "0.45rem" }}>
+                        {a.company_name}
+                      </div>
+                      {a.job_is_closed && (
+                        <span className="badge badge-red" style={{ marginBottom: "0.45rem" }}>
+                          Closed
+                        </span>
+                      )}
+                      <select
+                        className="select"
+                        value={a.status}
+                        onChange={(e) => updateStatus(a.id, e.target.value)}
+                        style={{ width: "100%", padding: "0.3rem 0.45rem", fontSize: "0.8rem" }}
+                      >
+                        {STATUSES.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+    </AppShell>
   );
 }

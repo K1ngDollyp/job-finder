@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AppShell } from "@/components/AppShell";
 
 interface SourceItem {
   id: string;
@@ -44,49 +44,41 @@ export default function SourcesPage() {
     await load();
   };
 
-  if (loading) return <main style={{ padding: "2rem" }}>Loading sources...</main>;
-
   return (
-    <main style={{ maxWidth: "900px", margin: "0 auto", padding: "2rem 1rem" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", marginBottom: "1.5rem" }}>
-        <h1>Sources Health</h1>
-        <Link href="/jobs" style={{ color: "#60a5fa", textDecoration: "none" }}>
-          Jobs
-        </Link>
-      </header>
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-        {sources.map((s) => (
-          <div
-            key={s.id}
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              padding: "1rem",
-              background: "#1e293b",
-              borderRadius: "8px",
-            }}
-          >
-            <div>
-              <strong>{s.name}</strong> ({s.type}) · {s.last_job_count} jobs · Failures:{" "}
-              {s.consecutive_failures}
-            </div>
-            <button
-              onClick={() => toggle(s)}
-              style={{
-                padding: "0.4rem 0.8rem",
-                background: s.enabled ? "#065f46" : "#334155",
-                color: "#fff",
-                border: "none",
-                borderRadius: "6px",
-                cursor: "pointer",
-              }}
-            >
-              {s.enabled ? "Enabled" : "Disabled"}
-            </button>
-          </div>
-        ))}
+    <AppShell>
+      <div className="page-header">
+        <h1 className="page-title">Sources Health</h1>
       </div>
-    </main>
+
+      {loading ? (
+        <p style={{ color: "var(--text-muted)" }}>Loading sources...</p>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+          {sources.map((s) => (
+            <div
+              key={s.id}
+              className="card"
+              style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
+            >
+              <div>
+                <strong>{s.name}</strong>{" "}
+                <span className="badge" style={{ marginLeft: "0.4rem" }}>
+                  {s.type}
+                </span>
+                <div style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginTop: "0.25rem" }}>
+                  {s.last_job_count} jobs · Consecutive failures: {s.consecutive_failures}
+                </div>
+              </div>
+              <button
+                onClick={() => toggle(s)}
+                className={`btn ${s.enabled ? "btn-primary" : "btn-secondary"}`}
+              >
+                {s.enabled ? "Enabled" : "Disabled"}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </AppShell>
   );
 }

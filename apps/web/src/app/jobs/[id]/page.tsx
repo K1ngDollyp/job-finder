@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { ArrowLeft, Bookmark, CheckCircle2, ExternalLink, Flag, RefreshCw } from "lucide-react";
+import { AppShell } from "@/components/AppShell";
 
 interface JobDetail {
   id: string;
@@ -16,12 +18,11 @@ interface JobDetail {
   salary_max: number | null;
   salary_currency: string | null;
   salary_period: string | null;
-  salary_usd_annual_est: number | null;
-  employment_type: string | null;
-  seniority: string | null;
   tech_stack: string[];
   fit_score: number;
+  fit_breakdown: Record<string, number>;
   scam_score: number;
+  scam_flags: string[];
   verification_state: string;
   source_slug: string;
   attribution_text: string | null;
@@ -50,55 +51,10 @@ export default function JobDetailPage() {
       if (!cancelled) setLoading(false);
     }
     load();
-    const handleLivenessAction = async (action: "report-dead" | "reverify") => {
-    setActionMsg(null);
-    const res = await fetch(`/api/jobs/${params.id}/${action}`, {
-      method: "POST",
-      credentials: "include",
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setActionMsg(`Status: ${data.status} (${data.verification_state})`);
-      setJob((prev) =>
-        prev ? { ...prev, verification_state: data.verification_state } : prev
-      );
-    }
-  }
-
-  return () => {
+    return () => {
       cancelled = true;
     };
   }, [params.id, router]);
-
-  if (loading) {
-    return <main style={{ padding: "2rem" }}>Loading job...</main>;
-  }
-
-  if (!job) {
-    const handleLivenessAction = async (action: "report-dead" | "reverify") => {
-    setActionMsg(null);
-    const res = await fetch(`/api/jobs/${params.id}/${action}`, {
-      method: "POST",
-      credentials: "include",
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setActionMsg(`Status: ${data.status} (${data.verification_state})`);
-      setJob((prev) =>
-        prev ? { ...prev, verification_state: data.verification_state } : prev
-      );
-    }
-  }
-
-  return (
-      <main style={{ padding: "2rem" }}>
-        <p>Job not found.</p>
-        <Link href="/jobs" style={{ color: "#60a5fa" }}>
-          Back to jobs
-        </Link>
-      </main>
-    );
-  }
 
   const handleLivenessAction = async (action: "report-dead" | "reverify") => {
     setActionMsg(null);
@@ -109,105 +65,120 @@ export default function JobDetailPage() {
     if (res.ok) {
       const data = await res.json();
       setActionMsg(`Status: ${data.status} (${data.verification_state})`);
-      setJob((prev) =>
-        prev ? { ...prev, verification_state: data.verification_state } : prev
-      );
+      setJob((prev) => (prev ? { ...prev, verification_state: data.verification_state } : prev));
     }
+  };
+
+  const handleTrack = async (status: "saved" | "applied") => {
+    setActionMsg(null);
+    const res = await fetch("/api/applications", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ job_id: params.id, status }),
+    });
+    if (res.ok) {
+      setActionMsg(status === "saved" ? "Saved to Tracker." : "Marked as Applied in Tracker.");
+    }
+  };
+
+  if (loading) {
+    return (
+      <AppShell>
+        <p style={{ color: "var(--text-muted)" }}>Loading job...</p>
+      </AppShell>
+    );
+  }
+
+  if (!job) {
+    return (
+      <AppShell>
+        <p>Job not found.</p>
+        <Link href="/jobs" style={{ color: "#60a5fa" }}>
+          Back to jobs
+        </Link>
+      </AppShell>
+    );
   }
 
   return (
-    <main style={{ maxWidth: "900px", margin: "0 auto", padding: "2rem 1rem" }}>
-      <Link href="/jobs" style={{ color: "#60a5fa", textDecoration: "none", fontSize: "0.9rem" }}>
-        ← Back to jobs
+    <AppShell>
+      <Link
+        href="/jobs"
+        style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", color: "#60a5fa", textDecoration: "none", fontSize: "0.9rem", marginBottom: "1rem" }}
+      >
+        <ArrowLeft size={15} /> Back to jobs
       </Link>
 
-      <header style={{ marginTop: "1rem", marginBottom: "1.5rem" }}>
-        <h1 style={{ fontSize: "1.6rem" }}>{job.title}</h1>
-        <p style={{ color: "#94a3b8", marginTop: "0.25rem" }}>
-          {job.company_name} · {job.location_raw || "Remote"} · Source: {job.source_slug}
-        </p>
-        <div style={{ marginTop: "1rem", display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
-          <a
-            href={job.apply_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{
-              padding: "0.625rem 1.25rem",
-              background: "#3b82f6",
-              color: "#fff",
-              borderRadius: "6px",
-              textDecoration: "none",
-              fontWeight: 600,
-            }}
-          >
-            Apply
+      <div className="card" style={{ marginBottom: "1.25rem" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "1rem" }}>
+          <div>
+            <h1 className="page-title">{job.title}</h1>
+            <p style={{ color: "var(--text-muted)", marginTop: "0.25rem" }}>
+              {job.company_name} · {job.location_raw || "Remote"} · Source: {job.source_slug}
+            </p>
+          </div>
+          <span className={`badge ${job.fit_score >= 70 ? "badge-green" : ""}`} style={{ alignSelf: "flex-start" }}>
+            Fit {job.fit_score}/100
+          </span>
+        </div>
+
+        <div style={{ marginTop: "1rem", display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+          <a href={job.apply_url} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
+            <span>Apply</span>
+            <ExternalLink size={14} />
           </a>
-          <button
-            onClick={() => handleLivenessAction("reverify")}
-            style={{
-              padding: "0.625rem 1rem",
-              background: "#334155",
-              color: "#fff",
-              border: "none",
-              borderRadius: "6px",
-              cursor: "pointer",
-            }}
-          >
-            Re-verify
+          <button onClick={() => handleTrack("saved")} className="btn btn-secondary">
+            <Bookmark size={14} /> Save
           </button>
-          <button
-            onClick={() => handleLivenessAction("report-dead")}
-            style={{
-              padding: "0.625rem 1rem",
-              background: "#7f1d1d",
-              color: "#fff",
-              border: "none",
-              borderRadius: "6px",
-              cursor: "pointer",
-            }}
-          >
-            Report dead link
+          <button onClick={() => handleTrack("applied")} className="btn btn-secondary">
+            <CheckCircle2 size={14} /> Mark Applied
+          </button>
+          <button onClick={() => handleLivenessAction("reverify")} className="btn btn-secondary">
+            <RefreshCw size={14} /> Re-verify
+          </button>
+          <button onClick={() => handleLivenessAction("report-dead")} className="btn btn-danger">
+            <Flag size={14} /> Report dead
           </button>
         </div>
-        {actionMsg && (
-          <p style={{ marginTop: "0.5rem", fontSize: "0.85rem", color: "#94a3b8" }}>{actionMsg}</p>
-        )}
-      </header>
 
-      <section
+        {actionMsg && (
+          <p style={{ marginTop: "0.75rem", fontSize: "0.85rem", color: "#34d399" }}>{actionMsg}</p>
+        )}
+      </div>
+
+      <div
+        className="card"
         style={{
-          background: "#1e293b",
-          padding: "1rem",
-          borderRadius: "8px",
-          marginBottom: "1.5rem",
+          marginBottom: "1.25rem",
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
           gap: "0.75rem",
-          fontSize: "0.9rem",
+          fontSize: "0.875rem",
         }}
       >
-        <div>Remote: {job.remote_type}</div>
-        <div>Nigeria: {job.nigeria_eligibility}</div>
-        <div>Fit score: {job.fit_score}/100</div>
-        <div>Verification: {job.verification_state}</div>
+        <div>Remote: <strong>{job.remote_type}</strong></div>
+        <div>Nigeria: <strong>{job.nigeria_eligibility}</strong></div>
+        <div>Verification: <strong>{job.verification_state}</strong></div>
         <div>
           Salary:{" "}
-          {job.salary_min
-            ? `${job.salary_currency || "USD"} ${job.salary_min}${job.salary_max && job.salary_max !== job.salary_min ? `-${job.salary_max}` : ""}/${job.salary_period || "yr"}`
-            : "Not disclosed"}
+          <strong>
+            {job.salary_min
+              ? `${job.salary_currency || "USD"} ${job.salary_min.toLocaleString()}${job.salary_max && job.salary_max !== job.salary_min ? `–${job.salary_max.toLocaleString()}` : ""}/${job.salary_period || "yr"}`
+              : "Not disclosed"}
+          </strong>
         </div>
-        {job.attribution_text && <div>Attribution: {job.attribution_text}</div>}
-      </section>
+        {job.eligibility_evidence && (
+          <div style={{ gridColumn: "1 / -1", color: "var(--text-muted)" }}>
+            Eligibility evidence: &ldquo;{job.eligibility_evidence}&rdquo;
+          </div>
+        )}
+      </div>
 
       <article
-        style={{
-          background: "#1e293b",
-          padding: "1.5rem",
-          borderRadius: "8px",
-          lineHeight: 1.6,
-        }}
+        className="card prose-job"
         dangerouslySetInnerHTML={{ __html: job.description_html }}
       />
-    </main>
+    </AppShell>
   );
 }

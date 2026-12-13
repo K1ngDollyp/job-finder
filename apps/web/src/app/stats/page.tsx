@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AppShell } from "@/components/AppShell";
 
 interface StatsOverview {
   active_jobs: number;
@@ -28,44 +28,44 @@ export default function StatsPage() {
     load();
   }, [router]);
 
-  if (!stats) return <main style={{ padding: "2rem" }}>Loading stats...</main>;
-
   return (
-    <main style={{ maxWidth: "800px", margin: "0 auto", padding: "2rem 1rem" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", marginBottom: "1.5rem" }}>
-        <h1>Stats Overview</h1>
-        <Link href="/jobs" style={{ color: "#60a5fa", textDecoration: "none" }}>
-          Jobs
-        </Link>
-      </header>
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-          gap: "1rem",
-        }}
-      >
-        <div style={{ background: "#1e293b", padding: "1rem", borderRadius: "8px" }}>
-          <div style={{ color: "#94a3b8", fontSize: "0.85rem" }}>Active Jobs</div>
-          <div style={{ fontSize: "1.5rem", fontWeight: 700 }}>{stats.active_jobs}</div>
-        </div>
-        <div style={{ background: "#1e293b", padding: "1rem", borderRadius: "8px" }}>
-          <div style={{ color: "#94a3b8", fontSize: "0.85rem" }}>Stale Jobs</div>
-          <div style={{ fontSize: "1.5rem", fontWeight: 700 }}>{stats.stale_jobs}</div>
-        </div>
-        <div style={{ background: "#1e293b", padding: "1rem", borderRadius: "8px" }}>
-          <div style={{ color: "#94a3b8", fontSize: "0.85rem" }}>Expired Jobs</div>
-          <div style={{ fontSize: "1.5rem", fontWeight: 700 }}>{stats.expired_jobs}</div>
-        </div>
-        <div style={{ background: "#1e293b", padding: "1rem", borderRadius: "8px" }}>
-          <div style={{ color: "#94a3b8", fontSize: "0.85rem" }}>Applications</div>
-          <div style={{ fontSize: "1.5rem", fontWeight: 700 }}>{stats.total_applications}</div>
-        </div>
-        <div style={{ background: "#1e293b", padding: "1rem", borderRadius: "8px" }}>
-          <div style={{ color: "#94a3b8", fontSize: "0.85rem" }}>Enabled Sources</div>
-          <div style={{ fontSize: "1.5rem", fontWeight: 700 }}>{stats.sources_enabled}</div>
-        </div>
+    <AppShell>
+      <div className="page-header">
+        <h1 className="page-title">Stats Overview</h1>
       </div>
-    </main>
+
+      {!stats ? (
+        <p style={{ color: "var(--text-muted)" }}>Loading stats...</p>
+      ) : (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+            gap: "1rem",
+          }}
+        >
+          <div className="card">
+            <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>Active Jobs</div>
+            <div style={{ fontSize: "1.75rem", fontWeight: 700 }}>{stats.active_jobs}</div>
+          </div>
+          <div className="card">
+            <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>Stale Jobs</div>
+            <div style={{ fontSize: "1.75rem", fontWeight: 700 }}>{stats.stale_jobs}</div>
+          </div>
+          <div className="card">
+            <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>Expired Jobs</div>
+            <div style={{ fontSize: "1.75rem", fontWeight: 700 }}>{stats.expired_jobs}</div>
+          </div>
+          <div className="card">
+            <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>Applications</div>
+            <div style={{ fontSize: "1.75rem", fontWeight: 700 }}>{stats.total_applications}</div>
+          </div>
+          <div className="card">
+            <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>Enabled Sources</div>
+            <div style={{ fontSize: "1.75rem", fontWeight: 700 }}>{stats.sources_enabled}</div>
+          </div>
+        </div>
+      )}
+    </AppShell>
   );
 }

@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AppShell } from "@/components/AppShell";
 
 interface CompanyItem {
   id: string;
@@ -79,110 +79,86 @@ export default function CompaniesPage() {
     await loadCompanies();
   };
 
-  if (loading) return <main style={{ padding: "2rem" }}>Loading companies...</main>;
-
   return (
-    <main style={{ maxWidth: "900px", margin: "0 auto", padding: "2rem 1rem" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", marginBottom: "1.5rem" }}>
-        <h1>Companies Watchlist</h1>
-        <Link href="/jobs" style={{ color: "#60a5fa", textDecoration: "none" }}>
-          Jobs
-        </Link>
-      </header>
+    <AppShell>
+      <div className="page-header">
+        <h1 className="page-title">Companies Watchlist</h1>
+        <span className="badge">{companies.length} companies</span>
+      </div>
 
       <form
         onSubmit={handleAdd}
-        style={{
-          background: "#1e293b",
-          padding: "1rem",
-          borderRadius: "8px",
-          marginBottom: "1.5rem",
-          display: "flex",
-          flexDirection: "column",
-          gap: "0.75rem",
-        }}
+        className="card"
+        style={{ marginBottom: "1.25rem", display: "flex", flexDirection: "column", gap: "0.75rem" }}
       >
         <input
+          className="input"
           placeholder="Company name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           required
-          style={{ padding: "0.5rem", background: "#0f172a", color: "#f8fafc", border: "1px solid #334155", borderRadius: "6px" }}
         />
         <div style={{ display: "flex", gap: "0.5rem" }}>
           <input
+            className="input"
             placeholder="ATS board URL (e.g. https://boards.greenhouse.io/stripe)"
             value={boardUrl}
             onChange={(e) => setBoardUrl(e.target.value)}
-            style={{ flex: 1, padding: "0.5rem", background: "#0f172a", color: "#f8fafc", border: "1px solid #334155", borderRadius: "6px" }}
+            style={{ flex: 1 }}
           />
-          <button
-            type="button"
-            onClick={handleDiscover}
-            style={{ padding: "0.5rem 0.75rem", background: "#334155", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer" }}
-          >
+          <button type="button" onClick={handleDiscover} className="btn btn-secondary">
             Discover ATS
           </button>
         </div>
         <div style={{ display: "flex", gap: "0.5rem" }}>
           <input
+            className="input"
             placeholder="ATS type (greenhouse, lever, ashby...)"
             value={atsType}
             onChange={(e) => setAtsType(e.target.value)}
-            style={{ flex: 1, padding: "0.5rem", background: "#0f172a", color: "#f8fafc", border: "1px solid #334155", borderRadius: "6px" }}
+            style={{ flex: 1 }}
           />
           <input
+            className="input"
             placeholder="ATS token"
             value={atsToken}
             onChange={(e) => setAtsToken(e.target.value)}
-            style={{ flex: 1, padding: "0.5rem", background: "#0f172a", color: "#f8fafc", border: "1px solid #334155", borderRadius: "6px" }}
+            style={{ flex: 1 }}
           />
         </div>
-        <button
-          type="submit"
-          style={{ padding: "0.5rem 1rem", background: "#3b82f6", color: "#fff", border: "none", borderRadius: "6px", fontWeight: 600, alignSelf: "flex-start", cursor: "pointer" }}
-        >
+        <button type="submit" className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
           Add / Update Company
         </button>
       </form>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-        {companies.map((c) => (
-          <div
-            key={c.id}
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              padding: "0.75rem 1rem",
-              background: "#1e293b",
-              borderRadius: "6px",
-            }}
-          >
-            <div>
-              <strong>{c.name}</strong>
-              {c.ats_type && (
-                <span style={{ marginLeft: "0.5rem", color: "#94a3b8", fontSize: "0.85rem" }}>
-                  ({c.ats_type}: {c.ats_token})
-                </span>
-              )}
-            </div>
-            <button
-              onClick={() => toggleBlock(c)}
-              style={{
-                padding: "0.35rem 0.75rem",
-                background: c.is_blocked ? "#7f1d1d" : "#334155",
-                color: "#fff",
-                border: "none",
-                borderRadius: "6px",
-                cursor: "pointer",
-              }}
+      {loading ? (
+        <p style={{ color: "var(--text-muted)" }}>Loading companies...</p>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+          {companies.map((c) => (
+            <div
+              key={c.id}
+              className="card"
+              style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0.85rem 1rem" }}
             >
-              {c.is_blocked ? "Blocked (Unblock)" : "Block"}
-            </button>
-          </div>
-        ))}
-      </div>
-    </main>
+              <div>
+                <strong>{c.name}</strong>
+                {c.ats_type && (
+                  <span style={{ marginLeft: "0.5rem", color: "var(--text-muted)", fontSize: "0.85rem" }}>
+                    ({c.ats_type}: {c.ats_token})
+                  </span>
+                )}
+              </div>
+              <button
+                onClick={() => toggleBlock(c)}
+                className={`btn ${c.is_blocked ? "btn-danger" : "btn-secondary"}`}
+              >
+                {c.is_blocked ? "Blocked (Unblock)" : "Block"}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </AppShell>
   );
 }
