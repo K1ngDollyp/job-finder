@@ -10,9 +10,12 @@ if str(ROOT_DIR) not in sys.path:
 
 from worker.adapters.arbeitnow import ArbeitnowAdapter  # noqa: E402
 from worker.adapters.base import RawJob, SourceAdapter  # noqa: E402
+from worker.adapters.himalayas import HimalayasAdapter  # noqa: E402
 from worker.adapters.hn import HackerNewsAdapter  # noqa: E402
+from worker.adapters.jobicy import JobicyAdapter  # noqa: E402
 from worker.adapters.remoteok import RemoteOKAdapter  # noqa: E402
 from worker.adapters.remotive import RemotiveAdapter  # noqa: E402
+from worker.adapters.workingnomads import WorkingNomadsAdapter  # noqa: E402
 from worker.adapters.wwr import WeWorkRemotelyAdapter  # noqa: E402
 from worker.ingest import ingest_source  # noqa: E402
 
@@ -83,6 +86,44 @@ def test_all_five_adapters_parse_fixtures() -> None:
         )
     )
     assert hn is not None and hn.company_name == "Epsilon"
+
+    him = HimalayasAdapter().parse(
+        RawJob(
+            external_id="him-1",
+            payload={
+                "guid": "him-1",
+                "title": "Staff Backend Engineer",
+                "companyName": "Zeta",
+                "applicationLink": "https://himalayas.app/jobs/1",
+            },
+        )
+    )
+    assert him is not None and him.company_name == "Zeta"
+
+    jobicy = JobicyAdapter().parse(
+        RawJob(
+            external_id="jbc-1",
+            payload={
+                "id": 1,
+                "jobTitle": "Full Stack Engineer",
+                "companyName": "Eta",
+                "url": "https://jobicy.com/jobs/1",
+            },
+        )
+    )
+    assert jobicy is not None and jobicy.title == "Full Stack Engineer"
+
+    wn = WorkingNomadsAdapter().parse(
+        RawJob(
+            external_id="https://workingnomads.com/jobs/1",
+            payload={
+                "title": "DevOps Engineer",
+                "company_name": "Theta",
+                "url": "https://workingnomads.com/jobs/1",
+            },
+        )
+    )
+    assert wn is not None and wn.company_name == "Theta"
 
 
 class FakeAdapter(SourceAdapter):

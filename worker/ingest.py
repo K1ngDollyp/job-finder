@@ -33,10 +33,20 @@ from app.services.salary import parse_salary  # noqa: E402
 from app.services.sanitizer import sanitize_html  # noqa: E402
 from app.services.scoring import score_fit, score_scam  # noqa: E402
 from worker.adapters.arbeitnow import ArbeitnowAdapter  # noqa: E402
+from worker.adapters.ats import (  # noqa: E402
+    AshbyAdapter,
+    GreenhouseAdapter,
+    LeverAdapter,
+    SmartRecruitersAdapter,
+    WorkableAdapter,
+)
 from worker.adapters.base import SourceAdapter  # noqa: E402
+from worker.adapters.himalayas import HimalayasAdapter  # noqa: E402
 from worker.adapters.hn import HackerNewsAdapter  # noqa: E402
+from worker.adapters.jobicy import JobicyAdapter  # noqa: E402
 from worker.adapters.remoteok import RemoteOKAdapter  # noqa: E402
 from worker.adapters.remotive import RemotiveAdapter  # noqa: E402
+from worker.adapters.workingnomads import WorkingNomadsAdapter  # noqa: E402
 from worker.adapters.wwr import WeWorkRemotelyAdapter  # noqa: E402
 
 ADAPTERS: dict[str, SourceAdapter] = {
@@ -45,6 +55,17 @@ ADAPTERS: dict[str, SourceAdapter] = {
     "weworkremotely": WeWorkRemotelyAdapter(),
     "arbeitnow": ArbeitnowAdapter(),
     "hackernews": HackerNewsAdapter(),
+    "himalayas": HimalayasAdapter(),
+    "jobicy": JobicyAdapter(),
+    "workingnomads": WorkingNomadsAdapter(),
+}
+
+ATS_MAP = {
+    "greenhouse": GreenhouseAdapter,
+    "lever": LeverAdapter,
+    "ashby": AshbyAdapter,
+    "workable": WorkableAdapter,
+    "smartrecruiters": SmartRecruitersAdapter,
 }
 
 
@@ -285,6 +306,26 @@ async def main() -> None:
                 f"[{adapter.slug}] status={run.status} fetched={run.fetched} "
                 f"new={run.new} updated={run.updated}"
             )
+
+        if args.source == "all":
+            cos = (
+                await db.execute(
+                    select(Company).where(
+                        Company.is_blocked.is_(False),
+                        Company.ats_type.is_not(None),
+                        Company.ats_token.is_not(None),
+                    )
+                )
+            ).scalars()
+            for co in cos:
+                cls = ATS_MAP.get((co.ats_type or "").lower())
+                if cls and co.ats_token:
+                    ats_adapter = cls(token=co.ats_token, company_name=co.name)  # type: ignore[call-arg]
+                    run = await ingest_source(db, ats_adapter)
+                    print(
+                        f"[{co.name}:{co.ats_type}] status={run.status} fetched={run.fetched} "
+                        f"new={run.new} updated={run.updated}"
+                    )
 
 
 if __name__ == "__main__":
