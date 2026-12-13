@@ -29,5 +29,10 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python -m worker.digest
       - name: Ping Healthchecks.io
-        if: success() && secrets.HEALTHCHECKS_URL_DIGEST != ''
-        run: curl -fsS -m 10 --retry 3 "${{ secrets.HEALTHCHECKS_URL_DIGEST }}"
+        if: success()
+        env:
+          HC_URL: ${{ secrets.HEALTHCHECKS_URL_DIGEST }}
+        run: |
+          if [ -n "$HC_URL" ]; then
+            curl -fsS -m 10 --retry 3 "$HC_URL"
+          fi

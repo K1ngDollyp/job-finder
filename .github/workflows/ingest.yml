@@ -33,5 +33,10 @@ jobs:
           USER_AGENT: ${{ secrets.USER_AGENT }}
         run: python -m worker.ingest --source "${{ github.event.inputs.source || 'all' }}"
       - name: Ping Healthchecks.io
-        if: success() && secrets.HEALTHCHECKS_URL_INGEST != ''
-        run: curl -fsS -m 10 --retry 3 "${{ secrets.HEALTHCHECKS_URL_INGEST }}"
+        if: success()
+        env:
+          HC_URL: ${{ secrets.HEALTHCHECKS_URL_INGEST }}
+        run: |
+          if [ -n "$HC_URL" ]; then
+            curl -fsS -m 10 --retry 3 "$HC_URL"
+          fi

@@ -27,5 +27,10 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: python -m worker.liveness
       - name: Ping Healthchecks.io
-        if: success() && secrets.HEALTHCHECKS_URL_LIVENESS != ''
-        run: curl -fsS -m 10 --retry 3 "${{ secrets.HEALTHCHECKS_URL_LIVENESS }}"
+        if: success()
+        env:
+          HC_URL: ${{ secrets.HEALTHCHECKS_URL_LIVENESS }}
+        run: |
+          if [ -n "$HC_URL" ]; then
+            curl -fsS -m 10 --retry 3 "$HC_URL"
+          fi
