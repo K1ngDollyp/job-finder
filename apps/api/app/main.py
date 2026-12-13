@@ -1,6 +1,6 @@
 from fastapi import FastAPI, Request, Response
 
-from app.routers import auth, health, jobs
+from app.routers import auth, health, jobs, settings
 
 app = FastAPI(
     title="Remote Job Aggregator API",
@@ -24,3 +24,4 @@ async def add_security_headers(request: Request, call_next: object) -> Response:
 app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(jobs.router)
+app.include_router(settings.router)

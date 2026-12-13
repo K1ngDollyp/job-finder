@@ -21,6 +21,8 @@ from app.models.job import (  # noqa: E402
     JobTombstone,
     Source,
 )
+from app.models.settings import UserSettings  # noqa: E402
+from app.services.enrichment import enrich_job  # noqa: E402
 from app.services.normalizer import (  # noqa: E402
     compute_content_hash,
     compute_dedupe_key,
@@ -29,6 +31,7 @@ from app.services.normalizer import (  # noqa: E402
 )
 from app.services.salary import parse_salary  # noqa: E402
 from app.services.sanitizer import sanitize_html  # noqa: E402
+from app.services.scoring import score_fit, score_scam  # noqa: E402
 from worker.adapters.arbeitnow import ArbeitnowAdapter  # noqa: E402
 from worker.adapters.base import SourceAdapter  # noqa: E402
 from worker.adapters.hn import HackerNewsAdapter  # noqa: E402
@@ -99,6 +102,20 @@ async def ingest_source(db: AsyncSession, adapter: SourceAdapter) -> IngestionRu
             await db.commit()
             return run
 
+        user_settings = (await db.execute(select(UserSettings).limit(1))).scalar_one_or_none()
+        target_titles = user_settings.target_titles if user_settings else ["Backend", "Python"]
+        exclude_kw = user_settings.exclude_keywords if user_settings else []
+        blocked_cos = user_settings.blocked_companies if user_settings else []
+        tech_prio = (
+            user_settings.tech_stack_priority
+            if user_settings
+            else ["Python", "TypeScript", "FastAPI", "PostgreSQL", "React"]
+        )
+        min_sal = user_settings.min_salary if user_settings else 60000
+        strict_pay = user_settings.strict_pay if user_settings else False
+        req_ng = user_settings.require_nigeria_eligible if user_settings else False
+        weights = user_settings.scoring_weights if user_settings else None
+
         seen_external_ids: set[str] = set()
         for raw in raw_jobs:
             seen_external_ids.add(raw.external_id)
@@ -124,6 +141,27 @@ async def ingest_source(db: AsyncSession, adapter: SourceAdapter) -> IngestionRu
                 parsed.company_name, parsed.title, parsed.location_raw
             )
             salary = parse_salary(parsed.salary_text or clean_html[:1000])
+            enriched = enrich_job(
+                parsed.title, parsed.location_raw, clean_html, parsed.employment_type
+            )
+            scam = score_scam(parsed.title, parsed.company_name, clean_html)
+            fit = score_fit(
+                title=parsed.title,
+                company_name=parsed.company_name,
+                description_html=clean_html,
+                tech_stack=enriched.tech_stack,
+                salary_usd_annual_est=salary.usd_annual_est,
+                nigeria_eligibility=enriched.nigeria_eligibility,
+                posted_at=parsed.posted_at,
+                target_titles=target_titles,
+                exclude_keywords=exclude_kw,
+                blocked_companies=blocked_cos,
+                tech_stack_priority=tech_prio,
+                min_salary=min_sal,
+                strict_pay=strict_pay,
+                require_nigeria_eligible=req_ng,
+                weights=weights,
+            )
             company = await get_or_create_company(db, parsed.company_name)
 
             existing_res = await db.execute(
@@ -168,8 +206,16 @@ async def ingest_source(db: AsyncSession, adapter: SourceAdapter) -> IngestionRu
                     raw_payload=parsed.raw_payload,
                     location_raw=parsed.location_raw[:255] if parsed.location_raw else None,
                     remote_type=parsed.remote_type,
-                    employment_type=parsed.employment_type,
+                    employment_type=enriched.employment_type,
+                    seniority=enriched.seniority,
+                    tech_stack=enriched.tech_stack,
+                    nigeria_eligibility=enriched.nigeria_eligibility,
+                    eligibility_evidence=enriched.eligibility_evidence,
                     tags=parsed.tags,
+                    fit_score=fit.score,
+                    fit_breakdown=fit.breakdown,
+                    scam_score=scam.score,
+                    scam_flags=scam.flags,
                     salary_min=salary.salary_min,
                     salary_max=salary.salary_max,
                     salary_currency=salary.currency,
