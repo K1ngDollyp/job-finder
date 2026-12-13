@@ -34,6 +34,7 @@ export default function JobDetailPage() {
   const router = useRouter();
   const [job, setJob] = useState<JobDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -49,7 +50,22 @@ export default function JobDetailPage() {
       if (!cancelled) setLoading(false);
     }
     load();
-    return () => {
+    const handleLivenessAction = async (action: "report-dead" | "reverify") => {
+    setActionMsg(null);
+    const res = await fetch(`/api/jobs/${params.id}/${action}`, {
+      method: "POST",
+      credentials: "include",
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setActionMsg(`Status: ${data.status} (${data.verification_state})`);
+      setJob((prev) =>
+        prev ? { ...prev, verification_state: data.verification_state } : prev
+      );
+    }
+  }
+
+  return () => {
       cancelled = true;
     };
   }, [params.id, router]);
@@ -59,7 +75,22 @@ export default function JobDetailPage() {
   }
 
   if (!job) {
-    return (
+    const handleLivenessAction = async (action: "report-dead" | "reverify") => {
+    setActionMsg(null);
+    const res = await fetch(`/api/jobs/${params.id}/${action}`, {
+      method: "POST",
+      credentials: "include",
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setActionMsg(`Status: ${data.status} (${data.verification_state})`);
+      setJob((prev) =>
+        prev ? { ...prev, verification_state: data.verification_state } : prev
+      );
+    }
+  }
+
+  return (
       <main style={{ padding: "2rem" }}>
         <p>Job not found.</p>
         <Link href="/jobs" style={{ color: "#60a5fa" }}>
@@ -67,6 +98,21 @@ export default function JobDetailPage() {
         </Link>
       </main>
     );
+  }
+
+  const handleLivenessAction = async (action: "report-dead" | "reverify") => {
+    setActionMsg(null);
+    const res = await fetch(`/api/jobs/${params.id}/${action}`, {
+      method: "POST",
+      credentials: "include",
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setActionMsg(`Status: ${data.status} (${data.verification_state})`);
+      setJob((prev) =>
+        prev ? { ...prev, verification_state: data.verification_state } : prev
+      );
+    }
   }
 
   return (
@@ -96,7 +142,36 @@ export default function JobDetailPage() {
           >
             Apply
           </a>
+          <button
+            onClick={() => handleLivenessAction("reverify")}
+            style={{
+              padding: "0.625rem 1rem",
+              background: "#334155",
+              color: "#fff",
+              border: "none",
+              borderRadius: "6px",
+              cursor: "pointer",
+            }}
+          >
+            Re-verify
+          </button>
+          <button
+            onClick={() => handleLivenessAction("report-dead")}
+            style={{
+              padding: "0.625rem 1rem",
+              background: "#7f1d1d",
+              color: "#fff",
+              border: "none",
+              borderRadius: "6px",
+              cursor: "pointer",
+            }}
+          >
+            Report dead link
+          </button>
         </div>
+        {actionMsg && (
+          <p style={{ marginTop: "0.5rem", fontSize: "0.85rem", color: "#94a3b8" }}>{actionMsg}</p>
+        )}
       </header>
 
       <section

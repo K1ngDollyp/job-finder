@@ -8,8 +8,9 @@ from sqlalchemy import and_, asc, desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.models.job import Job, Source
+from app.models.job import Job, JobEvent, Source
 from app.routers.auth import get_current_user_email
+from app.services.liveness import check_url_liveness
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -230,4 +231,88 @@ async def get_job(
         fit_breakdown=job.fit_breakdown,
         scam_flags=job.scam_flags,
         also_listed_on=job.also_listed_on,
+    )
+
+
+class LivenessActionResponse(BaseModel):
+    status: str
+    verification_state: str
+    reason: str | None = None
+
+
+@router.post("/{job_id}/report-dead", response_model=LivenessActionResponse)
+async def report_dead_job(
+    job_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _user: str = Depends(get_current_user_email),
+) -> LivenessActionResponse:
+    """Layer 4: user reports dead link; triggers immediate re-check, marks stale if inconclusive."""
+    job = (await db.execute(select(Job).where(Job.id == job_id))).scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
+
+    now = datetime.now(UTC)
+    db.add(JobEvent(job_id=job.id, event_type="user_reported_dead", at=now))
+
+    result = await check_url_liveness(job.canonical_url)
+    if result.alive is False:
+        job.status = "expired"
+        job.status_reason = result.reason
+        job.expired_at = now
+        db.add(
+            JobEvent(job_id=job.id, event_type="expired", at=now, meta={"reason": result.reason})
+        )
+    elif result.alive is None:
+        job.status = "stale"
+        job.status_reason = "user_reported_inconclusive"
+        db.add(JobEvent(job_id=job.id, event_type="marked_stale", at=now))
+    else:
+        job.last_verified_at = now
+        job.verification_state = "verified"
+
+    await db.commit()
+    return LivenessActionResponse(
+        status=job.status,
+        verification_state=job.verification_state,
+        reason=result.reason,
+    )
+
+
+@router.post("/{job_id}/reverify", response_model=LivenessActionResponse)
+async def reverify_job(
+    job_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _user: str = Depends(get_current_user_email),
+) -> LivenessActionResponse:
+    """Re-verify a job's URL immediately."""
+    job = (await db.execute(select(Job).where(Job.id == job_id))).scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
+
+    now = datetime.now(UTC)
+    result = await check_url_liveness(job.canonical_url)
+    if result.alive is True:
+        job.last_verified_at = now
+        job.verification_state = "verified"
+        job.verify_fail_count = 0
+        if job.status == "stale":
+            job.status = "active"
+            job.status_reason = None
+        db.add(JobEvent(job_id=job.id, event_type="verified", at=now))
+    elif result.alive is False:
+        job.status = "expired"
+        job.status_reason = result.reason
+        job.expired_at = now
+        db.add(
+            JobEvent(job_id=job.id, event_type="expired", at=now, meta={"reason": result.reason})
+        )
+    else:
+        job.verify_fail_count += 1
+        job.verification_state = "blocked" if job.verify_fail_count >= 5 else "unverified"
+
+    await db.commit()
+    return LivenessActionResponse(
+        status=job.status,
+        verification_state=job.verification_state,
+        reason=result.reason,
     )

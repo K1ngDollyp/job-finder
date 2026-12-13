@@ -84,7 +84,24 @@ async def ingest_source(db: AsyncSession, adapter: SourceAdapter) -> IngestionRu
         raw_jobs = await adapter.fetch()
         run.fetched = len(raw_jobs)
 
+        # Circuit breaker: if a full-listing source returns < 50% of previous count, abort
+        if (
+            adapter.supports_full_listing
+            and source.last_job_count > 0
+            and run.fetched < source.last_job_count * 0.5
+        ):
+            run.status = "aborted_by_guard"
+            run.error_detail = (
+                f"Circuit breaker: fetched {run.fetched} < 50% of {source.last_job_count}"
+            )
+            run.finished_at = datetime.now(UTC)
+            source.last_run_at = now
+            await db.commit()
+            return run
+
+        seen_external_ids: set[str] = set()
         for raw in raw_jobs:
+            seen_external_ids.add(raw.external_id)
             parsed = adapter.parse(raw)
             if not parsed:
                 continue
@@ -168,6 +185,28 @@ async def ingest_source(db: AsyncSession, adapter: SourceAdapter) -> IngestionRu
                 await db.flush()
                 run.new += 1
                 db.add(JobEvent(job_id=job.id, event_type="discovered", at=now))
+
+        # Layer 1 expiry pass for full-listing sources
+        if adapter.supports_full_listing:
+            active_res = await db.execute(
+                select(Job).where(Job.source_id == source.id, Job.status == "active")
+            )
+            for active_job in active_res.scalars():
+                if active_job.external_id not in seen_external_ids:
+                    active_job.missed_runs += 1
+                    if active_job.missed_runs >= 2:
+                        active_job.status = "expired"
+                        active_job.status_reason = "removed_from_source"
+                        active_job.expired_at = now
+                        run.expired += 1
+                        db.add(
+                            JobEvent(
+                                job_id=active_job.id,
+                                event_type="expired",
+                                at=now,
+                                meta={"reason": "removed_from_source"},
+                            )
+                        )
 
         run.status = "success"
         run.finished_at = datetime.now(UTC)
