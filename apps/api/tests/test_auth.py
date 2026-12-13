@@ -36,3 +36,18 @@ async def test_login_rate_limit(client: AsyncClient) -> None:
         json={"email": "admin@example.com", "password": "correct-password"},
     )
     assert locked_resp.status_code == 429
+
+
+async def test_signup_and_duplicate_conflict(client: AsyncClient) -> None:
+    resp = await client.post(
+        "/auth/signup",
+        json={"email": "friend@example.com", "password": "secure-password-123"},
+    )
+    assert resp.status_code == 201
+    assert resp.json() == {"authenticated": True, "email": "friend@example.com"}
+
+    dup = await client.post(
+        "/auth/signup",
+        json={"email": "friend@example.com", "password": "secure-password-123"},
+    )
+    assert dup.status_code == 409

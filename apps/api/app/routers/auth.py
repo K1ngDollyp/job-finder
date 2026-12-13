@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +11,7 @@ from app.core.security import (
     create_access_token,
     create_refresh_token,
     decode_token,
+    hash_password,
     verify_password,
 )
 from app.models.auth import LoginAttempt, User
@@ -21,6 +22,11 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+
+
+class SignupRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
 
 
 class AuthStatusResponse(BaseModel):
@@ -77,6 +83,32 @@ async def get_current_user_email(
             detail="Invalid or expired token",
         )
     return email
+
+
+@router.post("/signup", response_model=AuthStatusResponse, status_code=status.HTTP_201_CREATED)
+async def signup(
+    payload: SignupRequest,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+) -> AuthStatusResponse:
+    """Register a new user account and set httpOnly JWT cookies."""
+    existing = (
+        await db.execute(select(User).where(User.email == payload.email))
+    ).scalar_one_or_none()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email already registered",
+        )
+
+    user = User(email=payload.email, password_hash=hash_password(payload.password))
+    db.add(user)
+    await db.commit()
+
+    access_token = create_access_token(subject=payload.email)
+    refresh_token = create_refresh_token(subject=payload.email)
+    _set_auth_cookies(response, access_token, refresh_token)
+    return AuthStatusResponse(authenticated=True, email=payload.email)
 
 
 @router.post("/login", response_model=AuthStatusResponse)

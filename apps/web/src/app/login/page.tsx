@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -102,6 +103,12 @@ export default function LoginPage() {
         >
           {loading ? "Signing in..." : "Sign in"}
         </button>
+        <p style={{ fontSize: "0.85rem", color: "#94a3b8", textAlign: "center" }}>
+          New here?{" "}
+          <Link href="/signup" style={{ color: "#60a5fa", textDecoration: "none" }}>
+            Create an account
+          </Link>
+        </p>
       </form>
     </main>
   );
