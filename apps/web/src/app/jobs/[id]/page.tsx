@@ -179,6 +179,33 @@ export default function JobDetailPage() {
         className="card prose-job"
         dangerouslySetInnerHTML={{ __html: job.description_html }}
       />
+
+      {job.fit_breakdown && Object.keys(job.fit_breakdown).length > 0 && (
+        <section className="card" style={{ marginTop: "1.25rem" }}>
+          <h2 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>
+            Fit Score Breakdown
+          </h2>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "0.75rem" }}>
+            {Object.entries(job.fit_breakdown).map(([key, val]) => (
+              <div key={key} style={{ fontSize: "0.85rem" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.25rem" }}>
+                  <span style={{ color: "var(--text-muted)" }}>{key.replace(/_/g, " ")}</span>
+                  <strong>{val}</strong>
+                </div>
+                <div style={{ height: "6px", background: "var(--bg)", borderRadius: "999px", overflow: "hidden" }}>
+                  <div
+                    style={{
+                      width: `${Math.min(100, (val / 25) * 100)}%`,
+                      height: "100%",
+                      background: "var(--accent)",
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </AppShell>
   );
 }
