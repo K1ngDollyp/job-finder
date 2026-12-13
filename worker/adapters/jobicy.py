@@ -39,6 +39,9 @@ class JobicyAdapter(SourceAdapter):
             curr = p.get("salaryCurrency") or "USD"
             salary_text = f"{s_min}-{s_max} {curr}/yr"
 
+        raw_emp = p.get("jobType")
+        emp_type = str(raw_emp[0]) if isinstance(raw_emp, list) and raw_emp else (str(raw_emp) if raw_emp else None)
+
         return NormalizedJob(
             external_id=raw.external_id,
             title=title,
@@ -48,7 +51,7 @@ class JobicyAdapter(SourceAdapter):
             description_html=p.get("jobDescription") or "",
             location_raw=p.get("jobGeo") or "Worldwide",
             remote_type="fully_remote",
-            employment_type=p.get("jobType"),
+            employment_type=emp_type[:32] if emp_type else None,
             salary_text=salary_text,
             posted_at=posted_at,
             raw_payload=p,

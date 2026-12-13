@@ -283,6 +283,7 @@ async def ingest_source(db: AsyncSession, adapter: SourceAdapter) -> IngestionRu
         source.last_job_count = run.fetched
         await db.commit()
     except Exception as exc:
+        await db.rollback()
         run.status = "failed"
         run.error_detail = str(exc)[:1000]
         run.finished_at = datetime.now(UTC)
