@@ -11,6 +11,7 @@ from app.core.database import Base
 from app.models import auth as _auth  # noqa: F401
 from app.models import job as _job  # noqa: F401
 from app.models import settings as _settings  # noqa: F401
+from app.models import tracker as _tracker  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
