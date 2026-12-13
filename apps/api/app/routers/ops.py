@@ -7,9 +7,11 @@ from sqlalchemy import asc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.models.auth import User
 from app.models.job import Job, Source
+from app.models.settings import UserSourcePreference
 from app.models.tracker import Application
-from app.routers.auth import get_current_user_email
+from app.routers.auth import get_current_user
 
 router = APIRouter(tags=["ops"])
 
@@ -45,16 +47,24 @@ class StatsOverviewOut(BaseModel):
 @router.get("/sources", response_model=list[SourceOut])
 async def list_sources(
     db: AsyncSession = Depends(get_db),
-    _user: str = Depends(get_current_user_email),
+    current_user: User = Depends(get_current_user),
 ) -> list[SourceOut]:
     rows = (await db.execute(select(Source).order_by(asc(Source.slug)))).scalars()
+    prefs = {
+        p.source_id: p.enabled
+        for p in (
+            await db.execute(
+                select(UserSourcePreference).where(UserSourcePreference.user_id == current_user.id)
+            )
+        ).scalars()
+    }
     return [
         SourceOut(
             id=s.id,
             slug=s.slug,
             name=s.name,
             type=s.type,
-            enabled=s.enabled,
+            enabled=prefs.get(s.id, s.enabled),
             interval_minutes=s.interval_minutes,
             last_run_at=s.last_run_at,
             last_success_at=s.last_success_at,
@@ -72,13 +82,29 @@ async def patch_source(
     source_id: uuid.UUID,
     payload: SourcePatch,
     db: AsyncSession = Depends(get_db),
-    _user: str = Depends(get_current_user_email),
+    current_user: User = Depends(get_current_user),
 ) -> SourceOut:
     s = (await db.execute(select(Source).where(Source.id == source_id))).scalar_one_or_none()
     if not s:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Source not found")
+    enabled_val = s.enabled
     if payload.enabled is not None:
-        s.enabled = payload.enabled
+        pref = (
+            await db.execute(
+                select(UserSourcePreference).where(
+                    UserSourcePreference.user_id == current_user.id,
+                    UserSourcePreference.source_id == s.id,
+                )
+            )
+        ).scalar_one_or_none()
+        if pref:
+            pref.enabled = payload.enabled
+        else:
+            pref = UserSourcePreference(
+                user_id=current_user.id, source_id=s.id, enabled=payload.enabled
+            )
+            db.add(pref)
+        enabled_val = payload.enabled
     if payload.interval_minutes is not None:
         s.interval_minutes = payload.interval_minutes
     await db.commit()
@@ -88,7 +114,7 @@ async def patch_source(
         slug=s.slug,
         name=s.name,
         type=s.type,
-        enabled=s.enabled,
+        enabled=enabled_val,
         interval_minutes=s.interval_minutes,
         last_run_at=s.last_run_at,
         last_success_at=s.last_success_at,
@@ -102,12 +128,17 @@ async def patch_source(
 @router.get("/stats/overview", response_model=StatsOverviewOut)
 async def stats_overview(
     db: AsyncSession = Depends(get_db),
-    _user: str = Depends(get_current_user_email),
+    current_user: User = Depends(get_current_user),
 ) -> StatsOverviewOut:
     active_jobs = await db.scalar(select(func.count(Job.id)).where(Job.status == "active")) or 0
     stale_jobs = await db.scalar(select(func.count(Job.id)).where(Job.status == "stale")) or 0
     expired_jobs = await db.scalar(select(func.count(Job.id)).where(Job.status == "expired")) or 0
-    total_apps = await db.scalar(select(func.count(Application.id))) or 0
+    total_apps = (
+        await db.scalar(
+            select(func.count(Application.id)).where(Application.user_id == current_user.id)
+        )
+        or 0
+    )
     sources_enabled = (
         await db.scalar(select(func.count(Source.id)).where(Source.enabled.is_(True))) or 0
     )

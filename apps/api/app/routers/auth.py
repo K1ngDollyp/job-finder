@@ -85,6 +85,23 @@ async def get_current_user_email(
     return email
 
 
+async def get_current_user(
+    email: str = Depends(get_current_user_email),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    """Return the authenticated User row, creating it if bootstrapped via env."""
+    user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    if not user:
+        user = User(
+            email=email,
+            password_hash=settings.admin_password_hash or hash_password("bootstrap"),
+        )
+        db.add(user)
+        await db.commit()
+        await db.refresh(user)
+    return user
+
+
 @router.post("/signup", response_model=AuthStatusResponse, status_code=status.HTTP_201_CREATED)
 async def signup(
     payload: SignupRequest,

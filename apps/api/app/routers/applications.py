@@ -10,9 +10,10 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.models.auth import User
 from app.models.job import Job
 from app.models.tracker import Application, ApplicationEvent
-from app.routers.auth import get_current_user_email
+from app.routers.auth import get_current_user
 
 router = APIRouter(prefix="/applications", tags=["applications"])
 
@@ -50,12 +51,13 @@ class ApplicationOut(BaseModel):
 @router.get("", response_model=list[ApplicationOut])
 async def list_applications(
     db: AsyncSession = Depends(get_db),
-    _user: str = Depends(get_current_user_email),
+    current_user: User = Depends(get_current_user),
 ) -> list[ApplicationOut]:
     rows = (
         await db.execute(
             select(Application, Job.status)
             .outerjoin(Job, Application.job_id == Job.id)
+            .where(Application.user_id == current_user.id)
             .order_by(desc(Application.updated_at))
         )
     ).all()
@@ -81,7 +83,7 @@ async def list_applications(
 async def create_application(
     payload: ApplicationCreate,
     db: AsyncSession = Depends(get_db),
-    _user: str = Depends(get_current_user_email),
+    current_user: User = Depends(get_current_user),
 ) -> ApplicationOut:
     now = datetime.now(UTC)
     snapshot: dict[str, Any] = {}
@@ -113,6 +115,7 @@ async def create_application(
     follow_up_at = now + timedelta(days=5) if payload.status == "applied" else None
 
     app_obj = Application(
+        user_id=current_user.id,
         job_id=payload.job_id,
         company_name=company_name[:255],
         title=title[:255],
@@ -149,10 +152,14 @@ async def update_application(
     app_id: uuid.UUID,
     payload: ApplicationUpdate,
     db: AsyncSession = Depends(get_db),
-    _user: str = Depends(get_current_user_email),
+    current_user: User = Depends(get_current_user),
 ) -> ApplicationOut:
     app_obj = (
-        await db.execute(select(Application).where(Application.id == app_id))
+        await db.execute(
+            select(Application).where(
+                Application.id == app_id, Application.user_id == current_user.id
+            )
+        )
     ).scalar_one_or_none()
     if not app_obj:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found")
@@ -192,9 +199,15 @@ async def update_application(
 @router.get("/export")
 async def export_applications_csv(
     db: AsyncSession = Depends(get_db),
-    _user: str = Depends(get_current_user_email),
+    current_user: User = Depends(get_current_user),
 ) -> Response:
-    apps = (await db.execute(select(Application).order_by(desc(Application.created_at)))).scalars()
+    apps = (
+        await db.execute(
+            select(Application)
+            .where(Application.user_id == current_user.id)
+            .order_by(desc(Application.created_at))
+        )
+    ).scalars()
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(["company_name", "title", "status", "applied_at", "url", "notes"])

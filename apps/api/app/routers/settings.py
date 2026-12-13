@@ -1,12 +1,15 @@
+import uuid
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.models.auth import User
 from app.models.job import Job
 from app.models.settings import UserSettings
-from app.routers.auth import get_current_user_email
+from app.routers.auth import get_current_user
 from app.services.scoring import score_fit
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -38,10 +41,12 @@ class RescoreResponse(BaseModel):
     rescored: int
 
 
-async def _get_or_create_settings(db: AsyncSession) -> UserSettings:
-    s = (await db.execute(select(UserSettings).limit(1))).scalar_one_or_none()
+async def _get_or_create_settings(db: AsyncSession, user_id: uuid.UUID) -> UserSettings:
+    s = (
+        await db.execute(select(UserSettings).where(UserSettings.user_id == user_id).limit(1))
+    ).scalar_one_or_none()
     if not s:
-        s = UserSettings()
+        s = UserSettings(user_id=user_id)
         db.add(s)
         await db.commit()
         await db.refresh(s)
@@ -51,9 +56,9 @@ async def _get_or_create_settings(db: AsyncSession) -> UserSettings:
 @router.get("", response_model=SettingsOut)
 async def get_settings(
     db: AsyncSession = Depends(get_db),
-    _user: str = Depends(get_current_user_email),
+    current_user: User = Depends(get_current_user),
 ) -> SettingsOut:
-    s = await _get_or_create_settings(db)
+    s = await _get_or_create_settings(db, current_user.id)
     return SettingsOut(
         target_titles=s.target_titles,
         include_keywords=s.include_keywords,
@@ -77,9 +82,9 @@ async def get_settings(
 async def update_settings(
     payload: SettingsUpdate,
     db: AsyncSession = Depends(get_db),
-    _user: str = Depends(get_current_user_email),
+    current_user: User = Depends(get_current_user),
 ) -> SettingsOut:
-    s = await _get_or_create_settings(db)
+    s = await _get_or_create_settings(db, current_user.id)
     for field, value in payload.model_dump().items():
         setattr(s, field, value)
     await db.commit()
@@ -90,10 +95,10 @@ async def update_settings(
 @router.post("/rescore", response_model=RescoreResponse)
 async def rescore_jobs(
     db: AsyncSession = Depends(get_db),
-    _user: str = Depends(get_current_user_email),
+    current_user: User = Depends(get_current_user),
 ) -> RescoreResponse:
     """Rescore all active/stale jobs using current user_settings."""
-    s = await _get_or_create_settings(db)
+    s = await _get_or_create_settings(db, current_user.id)
     stmt = select(Job).where(Job.status.in_(["active", "stale"]))
     jobs = list((await db.execute(stmt)).scalars())
     for job in jobs:

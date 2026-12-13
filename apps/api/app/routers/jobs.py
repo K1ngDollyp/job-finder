@@ -8,8 +8,10 @@ from sqlalchemy import and_, asc, desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.models.auth import User
 from app.models.job import Job, JobEvent, Source
-from app.routers.auth import get_current_user_email
+from app.models.settings import UserCompanyBlock, UserSourcePreference
+from app.routers.auth import get_current_user, get_current_user_email
 from app.services.liveness import check_url_liveness
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -82,14 +84,41 @@ async def list_jobs(
     cursor: str | None = Query(default=None),
     limit: int = Query(default=25, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
-    _user: str = Depends(get_current_user_email),
+    current_user: User = Depends(get_current_user),
 ) -> JobListResponse:
     """List active jobs with search, filtering, sorting, and cursor pagination."""
+    disabled_sources = [
+        p.source_id
+        for p in (
+            await db.execute(
+                select(UserSourcePreference).where(
+                    UserSourcePreference.user_id == current_user.id,
+                    UserSourcePreference.enabled.is_(False),
+                )
+            )
+        ).scalars()
+    ]
+    blocked_companies = [
+        b.company_id
+        for b in (
+            await db.execute(
+                select(UserCompanyBlock).where(
+                    UserCompanyBlock.user_id == current_user.id,
+                    UserCompanyBlock.is_blocked.is_(True),
+                )
+            )
+        ).scalars()
+    ]
+
     stmt = (
         select(Job, Source.slug, Source.attribution_text)
         .join(Source, Job.source_id == Source.id)
         .where(Job.status == "active")
     )
+    if disabled_sources:
+        stmt = stmt.where(Job.source_id.not_in(disabled_sources))
+    if blocked_companies:
+        stmt = stmt.where(or_(Job.company_id.is_(None), Job.company_id.not_in(blocked_companies)))
 
     if q:
         term = f"%{q.strip()}%"

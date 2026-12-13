@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, Integer, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -27,6 +27,9 @@ class UserSettings(Base):
     __tablename__ = "user_settings"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     target_titles: Mapped[list[str]] = mapped_column(
         STR_ARRAY_VARIANT,
         default=lambda: ["Backend Engineer", "Python", "Full Stack"],
@@ -70,3 +73,35 @@ class UserSettings(Base):
         onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
+
+
+class UserSourcePreference(Base):
+    """Per-user source enable/disable preference."""
+
+    __tablename__ = "user_source_preferences"
+    __table_args__ = (UniqueConstraint("user_id", "source_id", name="uq_user_source_pref"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sources.id", ondelete="CASCADE"), nullable=False
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class UserCompanyBlock(Base):
+    """Per-user company block preference."""
+
+    __tablename__ = "user_company_blocks"
+    __table_args__ = (UniqueConstraint("user_id", "company_id", name="uq_user_company_block"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    company_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False
+    )
+    is_blocked: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
