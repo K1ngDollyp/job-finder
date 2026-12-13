@@ -1,0 +1,25 @@
+from fastapi import FastAPI, Request, Response
+
+from app.routers import auth, health
+
+app = FastAPI(
+    title="Remote Job Aggregator API",
+    version="0.1.0",
+    docs_url="/docs",
+    redoc_url="/redoc",
+)
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next: object) -> Response:
+    """Attach security headers to all responses."""
+    response: Response = await call_next(request)  # type: ignore[operator]
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+    return response
+
+
+app.include_router(health.router)
+app.include_router(auth.router)
