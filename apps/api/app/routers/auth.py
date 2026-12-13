@@ -51,13 +51,13 @@ def _set_auth_cookies(response: Response, access_token: str, refresh_token: str)
         secure=settings.cookie_secure,
         samesite="lax",
         max_age=settings.refresh_token_expire_days * 86400,
-        path="/auth/refresh",
+        path="/",
     )
 
 
 def _clear_auth_cookies(response: Response) -> None:
     response.delete_cookie(key="access_token", path="/")
-    response.delete_cookie(key="refresh_token", path="/auth/refresh")
+    response.delete_cookie(key="refresh_token", path="/")
 
 
 def _get_client_ip(request: Request) -> str:

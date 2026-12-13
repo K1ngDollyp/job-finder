@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     internal_token: str = "dev-internal-token-change-in-production"
 
     # Auth settings
-    access_token_expire_minutes: int = 15
+    access_token_expire_minutes: int = 1440  # 24 hours
     refresh_token_expire_days: int = 7
     cookie_secure: bool = False  # Set True in production (HTTPS)
     login_max_attempts: int = 5
