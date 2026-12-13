@@ -73,6 +73,11 @@ export default function DashboardPage() {
         </button>
       </header>
       <p style={{ marginTop: "1rem", color: "#94a3b8" }}>Signed in as {email}</p>
+      <div style={{ marginTop: "1.5rem" }}>
+        <a href="/jobs" style={{ color: "#60a5fa", textDecoration: "none", fontWeight: 600 }}>
+          Browse Remote Jobs →
+        </a>
+      </div>
     </main>
   );
 }
