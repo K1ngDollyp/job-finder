@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Briefcase, CheckCircle2, Clock, Kanban, Radio } from "lucide-react";
+import { ArrowRight, Briefcase, CheckCircle2, Clock, Kanban, Radio, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 
 interface StatsOverview {
@@ -23,6 +23,17 @@ export default function DashboardPage() {
   const [status, setStatus] = useState<"loading" | "waking" | "ready">("loading");
   const [email, setEmail] = useState<string | null>(null);
   const [stats, setStats] = useState<StatsOverview | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchStats = async () => {
+    setRefreshing(true);
+    try {
+      const statsRes = await fetch("/api/stats/overview", { credentials: "include" });
+      if (statsRes.ok) setStats(await statsRes.json());
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -50,8 +61,10 @@ export default function DashboardPage() {
       }
     }
     load();
+    const timer = setInterval(fetchStats, 60000);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
   }, [router]);
 
@@ -85,10 +98,16 @@ export default function DashboardPage() {
           <h1 className="page-title">Dashboard</h1>
           <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>Signed in as {email}</p>
         </div>
-        <Link href="/jobs" className="btn btn-primary">
-          <span>Browse Jobs</span>
-          <ArrowRight size={16} />
-        </Link>
+        <div style={{ display: "flex", gap: "0.5rem" }}>
+          <button onClick={fetchStats} disabled={refreshing} className="btn btn-secondary">
+            <RefreshCw size={15} />
+            <span>{refreshing ? "Refreshing..." : "Refresh"}</span>
+          </button>
+          <Link href="/jobs" className="btn btn-primary">
+            <span>Browse Jobs</span>
+            <ArrowRight size={16} />
+          </Link>
+        </div>
       </div>
 
       <div
