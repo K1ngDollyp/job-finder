@@ -23,6 +23,7 @@ CAPTCHA_MARKERS = ("captcha", "cf-turnstile", "hcaptcha", "recaptcha", "verify y
 
 MAX_REDIRECTS = 5
 MAX_BODY_BYTES = 1024 * 1024  # 1 MB
+GENERIC_CAREERS_PATHS = ("/", "/careers", "/careers/", "/jobs", "/jobs/", "/search", "/search/")
 
 
 @dataclass
@@ -82,7 +83,19 @@ async def check_url_liveness(url: str) -> LivenessCheckResult:
                         return LivenessCheckResult(
                             alive=None, reason="invalid_redirect", status_code=resp.status_code
                         )
-                    current_url = urljoin(current_url, location)
+                    next_url = urljoin(current_url, location)
+                    next_parsed = urlparse(next_url)
+                    orig_parsed = urlparse(url)
+                    if (
+                        next_parsed.path in GENERIC_CAREERS_PATHS
+                        and orig_parsed.path not in GENERIC_CAREERS_PATHS
+                    ):
+                        return LivenessCheckResult(
+                            alive=False,
+                            reason="redirect_generic_page",
+                            status_code=resp.status_code,
+                        )
+                    current_url = next_url
                     continue
 
                 if resp.status_code in (404, 410):

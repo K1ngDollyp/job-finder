@@ -11,12 +11,14 @@ from sqlalchemy import select  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
 
 from app.core.database import async_session_factory  # noqa: E402
-from app.models.job import Job, JobEvent  # noqa: E402
+from app.models.job import Job, JobEvent, Source  # noqa: E402
 from app.services.liveness import check_url_liveness  # noqa: E402
 
 DEFAULT_BATCH_SIZE = 300
 DEFAULT_TTL_STALE_DAYS = 21
 DEFAULT_TTL_EXPIRE_DAYS = 45
+UNVERIFIABLE_SLUGS = {"hackernews", "linkedin-alert", "indeed-alert"}
+UNVERIFIABLE_TTL_DAYS = 14
 
 
 async def run_liveness_batch(
@@ -28,17 +30,32 @@ async def run_liveness_batch(
     """Run Layer 2 (HTTP liveness) and Layer 3 (TTL stale/expire) on a batch of jobs."""
     now = datetime.now(UTC)
     stmt = (
-        select(Job)
+        select(Job, Source.slug)
+        .join(Source, Job.source_id == Source.id)
         .where(Job.status.in_(["active", "stale"]))
         .order_by(Job.last_verified_at.asc().nulls_first())
         .limit(batch_size)
         .with_for_update(skip_locked=True)
     )
-    jobs = list((await db.execute(stmt)).scalars())
+    rows = list((await db.execute(stmt)).all())
 
     stats = {"checked": 0, "verified": 0, "expired": 0, "unverified": 0, "stale": 0}
-    for job in jobs:
+    for job, source_slug in rows:
         stats["checked"] += 1
+
+        # Unverifiable sources (e.g. HN comments, Gmail alert links) never become "verified"
+        if source_slug in UNVERIFIABLE_SLUGS:
+            job.verification_state = "unverified"
+            last_touch = job.last_seen_at.replace(tzinfo=UTC)
+            if now - last_touch >= timedelta(days=UNVERIFIABLE_TTL_DAYS):
+                job.status = "expired"
+                job.status_reason = "unverifiable_ttl_expired"
+                job.expired_at = now
+                stats["expired"] += 1
+                db.add(JobEvent(job_id=job.id, event_type="expired", at=now))
+            else:
+                stats["unverified"] += 1
+            continue
 
         # Check valid_through first
         if job.valid_through and job.valid_through.replace(tzinfo=UTC) < now:

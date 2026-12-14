@@ -143,3 +143,54 @@ async def test_layer2_and_layer3_liveness(db_session: AsyncSession) -> None:
 
     stale_row = (await db_session.execute(select(Job).where(Job.id == j_stale.id))).scalar_one()
     assert stale_row.status == "stale"
+
+
+async def test_circuit_breaker_5_of_100(db_session: AsyncSession) -> None:
+    r1 = await ingest_source(db_session, ShrinkableAdapter(100))
+    assert r1.status == "success"
+    assert r1.new == 100
+
+    r2 = await ingest_source(db_session, ShrinkableAdapter(5))
+    assert r2.status == "aborted_by_guard"
+    assert r2.expired == 0
+
+
+async def test_unverifiable_source_stays_unverified_and_14d_ttl(db_session: AsyncSession) -> None:
+    hn = Source(slug="hackernews", name="Hacker News", type="api", enabled=True)
+    db_session.add(hn)
+    await db_session.flush()
+
+    now = datetime.now(UTC)
+    j_recent = Job(
+        source_id=hn.id,
+        external_id="hn-1",
+        canonical_url="https://news.ycombinator.com/item?id=1",
+        apply_url="https://news.ycombinator.com/item?id=1",
+        content_hash="h1",
+        dedupe_key="d1",
+        title="HN Role",
+        normalized_title="hn role",
+        company_name="Acme",
+        status="active",
+        last_seen_at=now - timedelta(days=2),
+    )
+    j_old = Job(
+        source_id=hn.id,
+        external_id="hn-2",
+        canonical_url="https://news.ycombinator.com/item?id=2",
+        apply_url="https://news.ycombinator.com/item?id=2",
+        content_hash="h2",
+        dedupe_key="d2",
+        title="Old HN Role",
+        normalized_title="old hn role",
+        company_name="Acme",
+        status="active",
+        last_seen_at=now - timedelta(days=15),
+    )
+    db_session.add_all([j_recent, j_old])
+    await db_session.commit()
+
+    stats = await run_liveness_batch(db_session, batch_size=10)
+    assert stats["unverified"] == 1
+    assert stats["expired"] == 1
+    assert stats["verified"] == 0
