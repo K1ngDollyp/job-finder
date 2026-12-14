@@ -1,12 +1,12 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
-from sqlalchemy import asc, select
+from sqlalchemy import asc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.models.job import Company
+from app.models.job import Company, Job
 from app.routers.auth import get_current_user_email
 from app.services.ats_discovery import discover_ats_from_url
 from app.services.normalizer import normalize_company
@@ -21,6 +21,7 @@ class CompanyOut(BaseModel):
     ats_token: str | None
     is_blocked: bool
     website: str | None
+    open_jobs: int = 0
 
 
 class CompanyCreate(BaseModel):
@@ -41,10 +42,31 @@ class DiscoverResponse(BaseModel):
 
 @router.get("", response_model=list[CompanyOut])
 async def list_companies(
+    q: str | None = Query(default=None),
+    filter_by: str | None = Query(default=None, pattern="^(has_ats|no_ats|blocked)$"),
     db: AsyncSession = Depends(get_db),
     _user: str = Depends(get_current_user_email),
 ) -> list[CompanyOut]:
-    rows = (await db.execute(select(Company).order_by(asc(Company.name)))).scalars()
+    stmt = select(Company).order_by(asc(Company.name))
+    if q:
+        stmt = stmt.where(Company.name.ilike(f"%{q.strip()}%"))
+    if filter_by == "has_ats":
+        stmt = stmt.where(Company.ats_token.is_not(None))
+    elif filter_by == "no_ats":
+        stmt = stmt.where(Company.ats_token.is_(None))
+    elif filter_by == "blocked":
+        stmt = stmt.where(Company.is_blocked.is_(True))
+
+    rows = (await db.execute(stmt)).scalars().all()
+    counts = dict(
+        (
+            await db.execute(
+                select(Job.company_id, func.count(Job.id))
+                .where(Job.status == "active", Job.company_id.is_not(None))
+                .group_by(Job.company_id)
+            )
+        ).all()
+    )
     return [
         CompanyOut(
             id=c.id,
@@ -53,6 +75,7 @@ async def list_companies(
             ats_token=c.ats_token,
             is_blocked=c.is_blocked,
             website=c.website,
+            open_jobs=int(counts.get(c.id, 0)),
         )
         for c in rows
     ]
