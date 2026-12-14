@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Bookmark, CheckCircle2, ExternalLink, Flag, RefreshCw } from "lucide-react";
+import { ArrowLeft, Bookmark, CheckCircle2, Copy, ExternalLink, Flag, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 
 interface JobDetail {
@@ -82,6 +82,14 @@ export default function JobDetailPage() {
     }
   };
 
+  const handleCopyPitch = async () => {
+    if (!job) return;
+    const stack = (job.tech_stack || []).slice(0, 6).join(", ");
+    const text = `Hi,\n\nI'm applying for the ${job.title} role at ${job.company_name}.${stack ? ` My relevant stack includes ${stack}.` : ""}\n\nLink: ${job.apply_url}`;
+    await navigator.clipboard.writeText(text);
+    setActionMsg("Application summary copied to clipboard!");
+  };
+
   if (loading) {
     return (
       <AppShell>
@@ -133,6 +141,9 @@ export default function JobDetailPage() {
           </button>
           <button onClick={() => handleTrack("applied")} className="btn btn-secondary">
             <CheckCircle2 size={14} /> Mark Applied
+          </button>
+          <button onClick={handleCopyPitch} className="btn btn-secondary">
+            <Copy size={14} /> Copy Pitch
           </button>
           <button onClick={() => handleLivenessAction("reverify")} className="btn btn-secondary">
             <RefreshCw size={14} /> Re-verify
