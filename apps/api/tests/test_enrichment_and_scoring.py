@@ -1,19 +1,64 @@
 from datetime import UTC, datetime
 
+import pytest
+
 from app.services.enrichment import detect_nigeria_eligibility, enrich_job
 from app.services.scoring import score_fit, score_scam
 
 
-def test_nigeria_eligibility_rules() -> None:
-    elig, ev = detect_nigeria_eligibility("Worldwide", "We hire globally.")
-    assert elig == "yes"
-    assert ev is not None
-
-    elig_no, _ = detect_nigeria_eligibility("US Only", "Must reside in the US.")
-    assert elig_no == "no"
-
-    elig_unk, _ = detect_nigeria_eligibility("Remote", "Great engineering team.")
-    assert elig_unk == "unknown"
+@pytest.mark.parametrize(
+    ("location", "description", "expected"),
+    [
+        ("REMOTE or HQ", "Join Noom health coaching.", "unknown"),
+        ("Remote job", "Makersite GmbH engineering team.", "unknown"),
+        ("Remote", "Great engineering team.", "unknown"),
+        ("Hybrid", "Office in Berlin.", "unknown"),
+        ("", "We are a fast-growing startup.", "unknown"),
+        ("Remote", "Global team of builders.", "unknown"),
+        ("Remote", "We serve global customers.", "unknown"),
+        ("Worldwide", "We hire globally.", "yes"),
+        ("Anywhere", "Work from anywhere.", "yes"),
+        ("Nigeria", "Remote in Lagos, Nigeria.", "yes"),
+        ("Africa", "Hiring across Africa.", "yes"),
+        ("Remote", "Open to any country.", "yes"),
+        ("Global Remote", "Distributed team.", "yes"),
+        ("Remote Global", "Engineering role.", "yes"),
+        ("Remote", "Work from anywhere in the world.", "yes"),
+        ("EMEA", "European and African timezones.", "likely"),
+        ("Remote", "Must overlap with UTC+1.", "likely"),
+        ("Remote", "GMT+1 timezone overlap.", "likely"),
+        ("Remote", "CET business hours.", "likely"),
+        ("Remote", "European timezone overlap.", "likely"),
+        ("US Only", "Remote within the US.", "no"),
+        ("USA Only", "Remote role.", "no"),
+        ("United States Only", "Benefits included.", "no"),
+        ("UK Only", "London or remote UK.", "no"),
+        ("EU Only", "Must be in EU.", "no"),
+        ("Canada Only", "Remote Canada.", "no"),
+        ("Europe Only", "Remote Europe.", "no"),
+        ("North America Only", "Remote.", "no"),
+        ("Remote", "Must be authorized to work in the US.", "no"),
+        ("Remote", "Must be authorized to work in the UK.", "no"),
+        ("Remote", "Must reside in Germany.", "no"),
+        ("Remote", "Must reside in Canada.", "no"),
+        ("Remote", "No visa sponsorship available.", "no"),
+        ("Remote - US", "US only for this role.", "no"),
+        ("Worldwide", "Remote - Worldwide.", "yes"),
+        ("Lagos, Nigeria", "Remote friendly.", "yes"),
+        ("Remote (Anywhere)", "Async team.", "yes"),
+        ("Remote", "Remote-first.", "unknown"),
+        ("Remote", "Distributed.", "unknown"),
+        ("New York, NY", "Onsite.", "unknown"),
+        ("Remote", "Any country welcome.", "yes"),
+    ],
+)
+def test_nigeria_eligibility_40_plus_cases(location: str, description: str, expected: str) -> None:
+    elig, ev = detect_nigeria_eligibility(location, description)
+    assert elig == expected
+    if expected in ("yes", "likely", "no"):
+        assert ev is not None and len(ev) > 0
+    else:
+        assert ev is None
 
 
 def test_enrich_job_extracts_tech_and_seniority() -> None:

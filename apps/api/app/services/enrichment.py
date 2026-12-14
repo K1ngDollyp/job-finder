@@ -70,7 +70,7 @@ def detect_nigeria_eligibility(
     location_raw: str | None, description: str
 ) -> tuple[str, str | None]:
     """Determine Nigeria eligibility with evidence snippet; never guess yes."""
-    combined = f"{location_raw or ''} {_strip_html(description)}".strip()
+    combined = f"{location_raw or ''} | {_strip_html(description)}".strip()
     lowered = combined.lower()
 
     negative_phrases = (
@@ -79,27 +79,42 @@ def detect_nigeria_eligibility(
         "united states only",
         "uk only",
         "eu only",
-        "must be authorized to work in the us",
-        "must reside in the us",
+        "canada only",
+        "europe only",
+        "north america only",
+        "must be authorized to work in",
         "must reside in",
         "no visa sponsorship",
     )
     for phrase in negative_phrases:
         idx = lowered.find(phrase)
         if idx != -1:
-            snippet = combined[max(0, idx - 30) : idx + len(phrase) + 40].strip()
+            snippet = combined[max(0, idx - 25) : idx + len(phrase) + 35].strip()
             return "no", snippet
 
-    yes_phrases = ("nigeria", "worldwide", "anywhere", "global", "africa")
+    yes_phrases = (
+        "nigeria",
+        "worldwide",
+        "work from anywhere",
+        "anywhere",
+        "any country",
+        "africa",
+        "global remote",
+        "remote global",
+    )
     for phrase in yes_phrases:
+        m = re.search(rf"\b{re.escape(phrase)}\b", lowered)
+        if m:
+            idx = m.start()
+            snippet = combined[max(0, idx - 25) : idx + len(phrase) + 35].strip()
+            return "yes", snippet
+
+    likely_phrases = ("emea", "utc+1", "gmt+1", "cet", "european timezone")
+    for phrase in likely_phrases:
         idx = lowered.find(phrase)
         if idx != -1:
-            snippet = combined[max(0, idx - 30) : idx + len(phrase) + 40].strip()
-            return ("yes" if phrase in ("nigeria", "worldwide", "anywhere") else "likely"), snippet
-
-    if "emea" in lowered:
-        idx = lowered.find("emea")
-        return "likely", combined[max(0, idx - 20) : idx + 40].strip()
+            snippet = combined[max(0, idx - 25) : idx + len(phrase) + 35].strip()
+            return "likely", snippet
 
     return "unknown", None
 

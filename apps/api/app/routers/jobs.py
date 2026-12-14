@@ -25,6 +25,7 @@ class JobCardOut(BaseModel):
     location_raw: str | None
     remote_type: str
     nigeria_eligibility: str
+    eligibility_evidence: str | None
     salary_min: float | None
     salary_max: float | None
     salary_currency: str | None
@@ -206,6 +207,7 @@ async def list_jobs(
             location_raw=job.location_raw,
             remote_type=job.remote_type,
             nigeria_eligibility=job.nigeria_eligibility,
+            eligibility_evidence=job.eligibility_evidence,
             salary_min=float(job.salary_min) if job.salary_min is not None else None,
             salary_max=float(job.salary_max) if job.salary_max is not None else None,
             salary_currency=job.salary_currency,

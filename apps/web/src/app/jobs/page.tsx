@@ -13,6 +13,7 @@ interface JobCard {
   location_raw: string | null;
   remote_type: string;
   nigeria_eligibility: string;
+  eligibility_evidence: string | null;
   salary_min: number | null;
   salary_max: number | null;
   salary_currency: string | null;
@@ -215,7 +216,10 @@ export default function JobsPage() {
 
               <div style={{ display: "flex", gap: "0.45rem", marginTop: "0.75rem", flexWrap: "wrap" }}>
                 <span className="badge">{job.remote_type}</span>
-                <span className={`badge ${job.nigeria_eligibility === "yes" ? "badge-green" : job.nigeria_eligibility === "no" ? "badge-red" : ""}`}>
+                <span
+                  className={`badge ${job.nigeria_eligibility === "yes" ? "badge-green" : job.nigeria_eligibility === "no" ? "badge-red" : ""}`}
+                  title={job.eligibility_evidence || undefined}
+                >
                   NG: {job.nigeria_eligibility}
                 </span>
                 <span className="badge">
