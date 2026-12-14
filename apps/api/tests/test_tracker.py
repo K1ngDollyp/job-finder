@@ -44,8 +44,16 @@ async def test_application_snapshot_survives_expiry_and_csv_export(
     job.status = "expired"
     await db_session.commit()
 
+    create2 = await client.post(
+        "/applications",
+        json={"job_id": str(job.id), "status": "applied"},
+    )
+    assert create2.status_code == 201
+    assert create2.json()["id"] == app_id
+
     lst = await client.get("/applications")
     assert lst.status_code == 200
+    assert len(lst.json()) == 1
     assert lst.json()[0]["job_is_closed"] is True
     assert lst.json()[0]["title"] == "Backend Engineer"
 

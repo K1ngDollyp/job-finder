@@ -92,6 +92,41 @@ async def create_application(
     url = payload.url
 
     if payload.job_id:
+        existing_app = (
+            await db.execute(
+                select(Application).where(
+                    Application.user_id == current_user.id,
+                    Application.job_id == payload.job_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing_app:
+            if payload.status != existing_app.status:
+                existing_app.status = payload.status
+                if payload.status == "applied" and not existing_app.applied_at:
+                    existing_app.applied_at = now
+                    existing_app.follow_up_at = now + timedelta(days=5)
+                db.add(
+                    ApplicationEvent(
+                        application_id=existing_app.id, event_type=f"status_{payload.status}"
+                    )
+                )
+                await db.commit()
+                await db.refresh(existing_app)
+            return ApplicationOut(
+                id=existing_app.id,
+                job_id=existing_app.job_id,
+                company_name=existing_app.company_name,
+                title=existing_app.title,
+                url=existing_app.url,
+                status=existing_app.status,
+                applied_at=existing_app.applied_at,
+                follow_up_at=existing_app.follow_up_at,
+                notes=existing_app.notes,
+                job_snapshot=existing_app.job_snapshot,
+                job_is_closed=False,
+            )
+
         job = (await db.execute(select(Job).where(Job.id == payload.job_id))).scalar_one_or_none()
         if not job:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
@@ -220,3 +255,35 @@ async def export_applications_csv(
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=applications.csv"},
     )
+
+
+class ApplicationEventOut(BaseModel):
+    id: uuid.UUID
+    event_type: str
+    note: str | None
+    at: datetime
+
+
+@router.get("/{app_id}/events", response_model=list[ApplicationEventOut])
+async def list_application_events(
+    app_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[ApplicationEventOut]:
+    app_obj = (
+        await db.execute(
+            select(Application).where(
+                Application.id == app_id, Application.user_id == current_user.id
+            )
+        )
+    ).scalar_one_or_none()
+    if not app_obj:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found")
+    rows = (
+        await db.execute(
+            select(ApplicationEvent)
+            .where(ApplicationEvent.application_id == app_id)
+            .order_by(desc(ApplicationEvent.at))
+        )
+    ).scalars()
+    return [ApplicationEventOut(id=e.id, event_type=e.event_type, note=e.note, at=e.at) for e in rows]
