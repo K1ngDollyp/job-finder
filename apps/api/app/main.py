@@ -1,6 +1,16 @@
 from fastapi import FastAPI, Request, Response
 
-from app.routers import applications, auth, companies, health, jobs, ops, searches, settings
+from app.routers import (
+    applications,
+    auth,
+    companies,
+    health,
+    jobs,
+    ops,
+    resumes,
+    searches,
+    settings,
+)
 
 app = FastAPI(
     title="Remote Job Aggregator API",
@@ -29,3 +39,4 @@ app.include_router(companies.router)
 app.include_router(applications.router)
 app.include_router(ops.router)
 app.include_router(searches.router)
+app.include_router(resumes.router)

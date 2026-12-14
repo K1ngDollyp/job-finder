@@ -4,6 +4,13 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 
+interface ResumeItem {
+  id: string;
+  label: string;
+  filename: string;
+  size_bytes: number;
+}
+
 export default function SettingsPage() {
   const router = useRouter();
   const [targetTitles, setTargetTitles] = useState("");
@@ -12,6 +19,9 @@ export default function SettingsPage() {
   const [requireNigeria, setRequireNigeria] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [resumes, setResumes] = useState<ResumeItem[]>([]);
+  const [resumeLabel, setResumeLabel] = useState("");
+  const [resumeFile, setResumeFile] = useState<File | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -27,6 +37,8 @@ export default function SettingsPage() {
         setMinSalary(data.min_salary || 60000);
         setRequireNigeria(Boolean(data.require_nigeria_eligible));
       }
+      const rRes = await fetch("/api/resumes", { credentials: "include" });
+      if (rRes.ok) setResumes(await rRes.json());
       setLoading(false);
     }
     load();
@@ -61,6 +73,31 @@ export default function SettingsPage() {
       const rescoreData = await rescoreRes.json().catch(() => ({ rescored: 0 }));
       setMsg(`Settings saved. Rescored ${rescoreData.rescored} jobs.`);
     }
+  };
+
+  const handleUploadResume = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!resumeFile) return;
+    const form = new FormData();
+    form.append("label", resumeLabel || resumeFile.name);
+    form.append("file", resumeFile);
+    const res = await fetch("/api/resumes", {
+      method: "POST",
+      credentials: "include",
+      body: form,
+    });
+    if (res.ok) {
+      const created = await res.json();
+      setResumes((prev) => [created, ...prev]);
+      setResumeLabel("");
+      setResumeFile(null);
+      setMsg("Resume uploaded.");
+    }
+  };
+
+  const handleDeleteResume = async (id: string) => {
+    const res = await fetch(`/api/resumes/${id}`, { method: "DELETE", credentials: "include" });
+    if (res.ok) setResumes((prev) => prev.filter((r) => r.id !== id));
   };
 
   return (
@@ -108,6 +145,69 @@ export default function SettingsPage() {
           </button>
         </form>
       )}
+
+      <section className="card" style={{ maxWidth: "680px", marginTop: "1.5rem" }}>
+        <h2 style={{ fontSize: "1.1rem", fontWeight: 600, marginBottom: "0.75rem" }}>
+          Resumes (PDF, DOCX, TXT — max 2 MB)
+        </h2>
+        <form onSubmit={handleUploadResume} style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "1rem" }}>
+          <input
+            className="input"
+            placeholder="Label (e.g. Backend CV 2026)"
+            value={resumeLabel}
+            onChange={(e) => setResumeLabel(e.target.value)}
+            style={{ flex: "1 1 180px" }}
+          />
+          <input
+            type="file"
+            accept=".pdf,.docx,.txt"
+            onChange={(e) => setResumeFile(e.target.files?.[0] || null)}
+            required
+            style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}
+          />
+          <button type="submit" className="btn btn-secondary">
+            Upload
+          </button>
+        </form>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+          {resumes.map((r) => (
+            <div
+              key={r.id}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                padding: "0.6rem 0.75rem",
+                background: "var(--bg)",
+                border: "1px solid var(--border)",
+                borderRadius: "8px",
+                fontSize: "0.875rem",
+              }}
+            >
+              <div>
+                <strong>{r.label}</strong>{" "}
+                <span style={{ color: "var(--text-muted)" }}>
+                  ({r.filename} · {Math.round(r.size_bytes / 1024)} KB)
+                </span>
+              </div>
+              <div style={{ display: "flex", gap: "0.5rem" }}>
+                <a href={`/api/resumes/${r.id}/download`} className="btn btn-secondary" style={{ padding: "0.3rem 0.65rem", fontSize: "0.8rem" }}>
+                  Download
+                </a>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteResume(r.id)}
+                  className="btn btn-danger"
+                  style={{ padding: "0.3rem 0.65rem", fontSize: "0.8rem" }}
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
     </AppShell>
   );
 }
