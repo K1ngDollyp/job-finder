@@ -8,7 +8,8 @@
 | Remotive | JSON API | Planned (Phase 2) | Attribution required. Strict request limits; fetch rarely and cache. |
 | We Work Remotely | RSS | Planned (Phase 2) | RSS per category. |
 | Arbeitnow | JSON API | Planned (Phase 2) | Filter to remote. |
-| Hacker News "Who is hiring" | HN/Algolia API | Planned (Phase 2) | Parse monthly thread comments by rules. |
+| Hacker News "Who is hiring" | HN/Algolia API | Active | Parse monthly thread comments by rules. |
+| Working Nomads | JSON API | Active | Public `exposed_jobs` API (`https://www.workingnomads.com/terms`); attribution & link back preserved. |
 | Greenhouse | Public JSON per company | Planned (Phase 6) | `boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true` |
 | Lever | Public JSON per company | Planned (Phase 6) | `api.lever.co/v0/postings/{company}?mode=json` |
 | Ashby | Public JSON per company | Planned (Phase 6) | `api.ashbyhq.com/posting-api/job-board/{name}` |
