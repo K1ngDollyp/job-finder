@@ -10,8 +10,12 @@ interface StatsOverview {
   active_jobs: number;
   stale_jobs: number;
   expired_jobs: number;
+  new_today: number;
+  follow_ups_due: number;
   total_applications: number;
   sources_enabled: number;
+  db_size_mb: number;
+  top_jobs: { id: string; title: string; company_name: string; fit_score: number }[];
 }
 
 export default function DashboardPage() {
@@ -115,23 +119,68 @@ export default function DashboardPage() {
         </div>
         <div className="card">
           <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-muted)", fontSize: "0.85rem" }}>
-            <span>Enabled Sources</span>
-            <Radio size={16} />
+            <span>New Today</span>
+            <Briefcase size={16} />
           </div>
           <div style={{ fontSize: "1.75rem", fontWeight: 700, marginTop: "0.4rem" }}>
-            {stats?.sources_enabled ?? 0}
+            {stats?.new_today ?? 0}
           </div>
         </div>
         <div className="card">
           <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-muted)", fontSize: "0.85rem" }}>
-            <span>Stale / Expired</span>
+            <span>Follow-ups Due</span>
             <Clock size={16} />
           </div>
           <div style={{ fontSize: "1.75rem", fontWeight: 700, marginTop: "0.4rem" }}>
-            {(stats?.stale_jobs ?? 0) + (stats?.expired_jobs ?? 0)}
+            {stats?.follow_ups_due ?? 0}
           </div>
         </div>
+        <div className="card">
+          <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-muted)", fontSize: "0.85rem" }}>
+            <span>DB Storage</span>
+            <Radio size={16} />
+          </div>
+          <div style={{ fontSize: "1.75rem", fontWeight: 700, marginTop: "0.4rem" }}>
+            {stats?.db_size_mb ?? 0} MB
+          </div>
+          {(stats?.db_size_mb ?? 0) >= 400 && (
+            <span className="badge badge-red" style={{ marginTop: "0.3rem" }}>
+              Over 80% of 500 MB
+            </span>
+          )}
+        </div>
       </div>
+
+      {(stats?.top_jobs?.length ?? 0) > 0 && (
+        <section className="card" style={{ marginBottom: "1.5rem" }}>
+          <h2 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>
+            Top 5 Fit Jobs
+          </h2>
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+            {stats?.top_jobs.map((j) => (
+              <Link
+                key={j.id}
+                href={`/jobs/${j.id}`}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  padding: "0.55rem 0.75rem",
+                  background: "var(--bg)",
+                  borderRadius: "8px",
+                  textDecoration: "none",
+                  color: "inherit",
+                  border: "1px solid var(--border)",
+                }}
+              >
+                <span>
+                  <strong>{j.title}</strong> · <span style={{ color: "var(--text-muted)" }}>{j.company_name}</span>
+                </span>
+                <span className="badge badge-green">Fit {j.fit_score}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "1rem" }}>
         <Link href="/jobs" className="card" style={{ textDecoration: "none", color: "inherit" }}>

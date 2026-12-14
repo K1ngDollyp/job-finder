@@ -1,9 +1,9 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import asc, func, select
+from sqlalchemy import asc, desc, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -36,12 +36,23 @@ class SourcePatch(BaseModel):
     interval_minutes: int | None = None
 
 
+class TopJobOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    company_name: str
+    fit_score: int
+
+
 class StatsOverviewOut(BaseModel):
     active_jobs: int
     stale_jobs: int
     expired_jobs: int
+    new_today: int
+    follow_ups_due: int
     total_applications: int
     sources_enabled: int
+    db_size_mb: float
+    top_jobs: list[TopJobOut]
 
 
 @router.get("/sources", response_model=list[SourceOut])
@@ -130,9 +141,28 @@ async def stats_overview(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> StatsOverviewOut:
+    now = datetime.now(UTC)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     active_jobs = await db.scalar(select(func.count(Job.id)).where(Job.status == "active")) or 0
     stale_jobs = await db.scalar(select(func.count(Job.id)).where(Job.status == "stale")) or 0
     expired_jobs = await db.scalar(select(func.count(Job.id)).where(Job.status == "expired")) or 0
+    new_today = (
+        await db.scalar(
+            select(func.count(Job.id)).where(Job.first_seen_at >= today_start)
+        )
+        or 0
+    )
+    follow_ups_due = (
+        await db.scalar(
+            select(func.count(Application.id)).where(
+                Application.user_id == current_user.id,
+                Application.status == "applied",
+                Application.follow_up_at.is_not(None),
+                Application.follow_up_at <= now,
+            )
+        )
+        or 0
+    )
     total_apps = (
         await db.scalar(
             select(func.count(Application.id)).where(Application.user_id == current_user.id)
@@ -142,10 +172,34 @@ async def stats_overview(
     sources_enabled = (
         await db.scalar(select(func.count(Source.id)).where(Source.enabled.is_(True))) or 0
     )
+    db_size_mb = 0.0
+    try:
+        size_bytes = await db.scalar(text("SELECT pg_database_size(current_database())"))
+        if size_bytes:
+            db_size_mb = round(float(size_bytes) / (1024 * 1024), 2)
+    except Exception:
+        pass
+
+    top_rows = (
+        await db.execute(
+            select(Job)
+            .where(Job.status == "active")
+            .order_by(desc(Job.fit_score), desc(Job.posted_at))
+            .limit(5)
+        )
+    ).scalars()
+    top_jobs = [
+        TopJobOut(id=j.id, title=j.title, company_name=j.company_name, fit_score=j.fit_score)
+        for j in top_rows
+    ]
     return StatsOverviewOut(
         active_jobs=active_jobs,
         stale_jobs=stale_jobs,
         expired_jobs=expired_jobs,
+        new_today=new_today,
+        follow_ups_due=follow_ups_due,
         total_applications=total_apps,
         sources_enabled=sources_enabled,
+        db_size_mb=db_size_mb,
+        top_jobs=top_jobs,
     )
