@@ -312,22 +312,25 @@ async def main() -> None:
             from worker.seed_companies import seed_companies_if_empty
 
             await seed_companies_if_empty(db)
-            cos = (
-                await db.execute(
-                    select(Company).where(
-                        Company.is_blocked.is_(False),
-                        Company.ats_type.is_not(None),
-                        Company.ats_token.is_not(None),
+            cos = [
+                (co.name, co.ats_type, co.ats_token)
+                for co in (
+                    await db.execute(
+                        select(Company).where(
+                            Company.is_blocked.is_(False),
+                            Company.ats_type.is_not(None),
+                            Company.ats_token.is_not(None),
+                        )
                     )
-                )
-            ).scalars()
-            for co in cos:
-                cls = ATS_MAP.get((co.ats_type or "").lower())
-                if cls and co.ats_token:
-                    ats_adapter = cls(token=co.ats_token, company_name=co.name)  # type: ignore[call-arg]
+                ).scalars()
+            ]
+            for co_name, co_ats_type, co_ats_token in cos:
+                cls = ATS_MAP.get((co_ats_type or "").lower())
+                if cls and co_ats_token:
+                    ats_adapter = cls(token=co_ats_token, company_name=co_name)  # type: ignore[call-arg]
                     run = await ingest_source(db, ats_adapter)
                     print(
-                        f"[{co.name}:{co.ats_type}] status={run.status} fetched={run.fetched} "
+                        f"[{co_name}:{co_ats_type}] status={run.status} fetched={run.fetched} "
                         f"new={run.new} updated={run.updated}"
                     )
 
