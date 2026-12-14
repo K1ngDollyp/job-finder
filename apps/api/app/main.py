@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Request, Response
 
+from app.core.config import settings
 from app.routers import (
     applications,
     auth,
@@ -12,11 +13,13 @@ from app.routers import (
     settings,
 )
 
+is_prod = settings.environment == "production"
 app = FastAPI(
     title="Remote Job Aggregator API",
     version="0.1.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url=None if is_prod else "/docs",
+    redoc_url=None if is_prod else "/redoc",
+    openapi_url=None if is_prod else "/openapi.json",
 )
 
 
