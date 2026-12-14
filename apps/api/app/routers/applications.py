@@ -286,4 +286,6 @@ async def list_application_events(
             .order_by(desc(ApplicationEvent.at))
         )
     ).scalars()
-    return [ApplicationEventOut(id=e.id, event_type=e.event_type, note=e.note, at=e.at) for e in rows]
+    return [
+        ApplicationEventOut(id=e.id, event_type=e.event_type, note=e.note, at=e.at) for e in rows
+    ]
