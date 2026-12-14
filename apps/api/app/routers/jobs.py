@@ -4,7 +4,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
-from sqlalchemy import and_, asc, desc, or_, select
+from sqlalchemy import and_, asc, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -66,6 +66,7 @@ class JobDetailOut(JobCardOut):
 
 class JobListResponse(BaseModel):
     items: list[JobCardOut]
+    total: int
     next_cursor: str | None
 
 
@@ -79,6 +80,10 @@ async def list_jobs(
     salary_min: int | None = Query(default=None, ge=0),
     salary_disclosed_only: bool = Query(default=False),
     posted_within: str | None = Query(default=None, pattern="^(24h|3d|7d|30d)$"),
+    source: str | None = Query(default=None),
+    fit_min: int | None = Query(default=None, ge=0, le=100),
+    scam_max: int | None = Query(default=None, ge=0, le=100),
+    include_stale: bool = Query(default=False),
     sort: str = Query(
         default="best_fit",
         pattern="^(best_fit|newest|highest_salary|recently_verified|company_az)$",
@@ -112,10 +117,11 @@ async def list_jobs(
         ).scalars()
     ]
 
+    allowed_statuses = ["active", "stale"] if include_stale else ["active"]
     stmt = (
         select(Job, Source.slug, Source.attribution_text)
         .join(Source, Job.source_id == Source.id)
-        .where(Job.status == "active")
+        .where(Job.status.in_(allowed_statuses))
     )
     if disabled_sources:
         stmt = stmt.where(Job.source_id.not_in(disabled_sources))
@@ -148,6 +154,14 @@ async def list_jobs(
         hours_map = {"24h": 24, "3d": 72, "7d": 168, "30d": 720}
         cutoff = datetime.now(UTC) - timedelta(hours=hours_map[posted_within])
         stmt = stmt.where(and_(Job.posted_at.is_not(None), Job.posted_at >= cutoff))
+    if source:
+        stmt = stmt.where(Source.slug == source)
+    if fit_min is not None:
+        stmt = stmt.where(Job.fit_score >= fit_min)
+    if scam_max is not None:
+        stmt = stmt.where(Job.scam_score <= scam_max)
+
+    total = await db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
 
     offset = 0
     if cursor:
@@ -230,7 +244,7 @@ async def list_jobs(
         for job, source_slug, attribution_text in page_rows
     ]
     next_cursor = str(offset + limit) if has_more else None
-    return JobListResponse(items=items, next_cursor=next_cursor)
+    return JobListResponse(items=items, total=total, next_cursor=next_cursor)
 
 
 @router.get("/{job_id}", response_model=JobDetailOut)

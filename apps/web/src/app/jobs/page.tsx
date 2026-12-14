@@ -28,6 +28,7 @@ interface JobCard {
 export default function JobsPage() {
   const router = useRouter();
   const [jobs, setJobs] = useState<JobCard[]>([]);
+  const [total, setTotal] = useState(0);
   const [q, setQ] = useState("");
   const [nigeriaOnly, setNigeriaOnly] = useState(false);
   const [salaryOnly, setSalaryOnly] = useState(false);
@@ -55,6 +56,7 @@ export default function JobsPage() {
       if (res.ok && !cancelled) {
         const data = await res.json();
         setJobs(data.items || []);
+        setTotal(data.total ?? (data.items || []).length);
         setNextCursor(data.next_cursor || null);
       }
       if (!cancelled) setLoading(false);
@@ -137,7 +139,7 @@ export default function JobsPage() {
     <AppShell>
       <div className="page-header">
         <h1 className="page-title">Remote Jobs</h1>
-        <span className="badge">{jobs.length} shown</span>
+        <span className="badge">{jobs.length} of {total} jobs</span>
       </div>
 
       <div
