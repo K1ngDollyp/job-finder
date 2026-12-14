@@ -300,15 +300,16 @@ async def main() -> None:
     args = parser.parse_args()
 
     targets = list(ADAPTERS.values()) if args.source == "all" else [ADAPTERS[args.source]]
-    async with async_session_factory() as db:
-        for adapter in targets:
+    for adapter in targets:
+        async with async_session_factory() as db:
             run = await ingest_source(db, adapter)
             print(
                 f"[{adapter.slug}] status={run.status} fetched={run.fetched} "
                 f"new={run.new} updated={run.updated}"
             )
 
-        if args.source == "all":
+    if args.source == "all":
+        async with async_session_factory() as db:
             from worker.seed_companies import seed_companies_if_empty
 
             await seed_companies_if_empty(db)
@@ -324,10 +325,11 @@ async def main() -> None:
                     )
                 ).scalars()
             ]
-            for co_name, co_ats_type, co_ats_token in cos:
-                cls = ATS_MAP.get((co_ats_type or "").lower())
-                if cls and co_ats_token:
-                    ats_adapter = cls(token=co_ats_token, company_name=co_name)  # type: ignore[call-arg]
+        for co_name, co_ats_type, co_ats_token in cos:
+            cls = ATS_MAP.get((co_ats_type or "").lower())
+            if cls and co_ats_token:
+                ats_adapter = cls(token=co_ats_token, company_name=co_name)  # type: ignore[call-arg]
+                async with async_session_factory() as db:
                     run = await ingest_source(db, ats_adapter)
                     print(
                         f"[{co_name}:{co_ats_type}] status={run.status} fetched={run.fetched} "
